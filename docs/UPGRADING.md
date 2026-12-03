@@ -1,6 +1,6 @@
 # Upgrading Claustrum
 
-## 0.5.x → Unreleased
+## 0.5.x → 0.6.0
 
 ### What's new
 
