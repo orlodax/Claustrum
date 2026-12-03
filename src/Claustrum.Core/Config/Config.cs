@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Claustrum.Core.Backends.Claude;
 using Claustrum.Core.Git;
 using Claustrum.Core.Json;
 using Claustrum.Core.Model;
@@ -123,7 +124,7 @@ public sealed class Config
         string effort = overrides.Effort ?? roleSettings?.Effort ?? role.Effort;
 
         string permissionString = overrides.Permission ?? roleSettings?.Permission
-            ?? (role.PermissionByBackend?.TryGetValue(backend, out string? onBackend) == true ? onBackend : role.Permission);
+            ?? PermissionOn(role, backend);
         if (!PermissionLevelParser.TryParse(permissionString, out PermissionLevel level))
             throw new ConfigException($"unknown permission '{permissionString}'");
 
@@ -266,6 +267,20 @@ public sealed class Config
 
         (string backend, string modelId) = SplitBackendModel(current);
         return (backend, modelId, firstLayer, fromBuiltin, builtinHop);
+    }
+
+    // role.json `permissionByBackend` is keyed by backend name. claude-console is claude with another payer (#159), so absent its own
+    // entry it takes claude's. acp-opencode has the same gap against `opencode` and is left as it was.
+    private static string PermissionOn(RenderedRole role, string backend)
+    {
+        Dictionary<string, string>? byBackend = role.PermissionByBackend;
+        if (byBackend is null)
+            return role.Permission;
+
+        if (byBackend.TryGetValue(backend, out string? own))
+            return own;
+
+        return backend == ClaudeBackend.ConsoleName && byBackend.TryGetValue("claude", out string? shared) ? shared : role.Permission;
     }
 
     private static (string Backend, string ModelId) SplitBackendModel(string value)

@@ -58,6 +58,110 @@ public sealed class ProcessRunnerTests
         }
     }
 
+    // #159: ProcessSpec.RemoveEnv is dropped last, from whatever the allow-list, `env_passthrough: all` or the spec's own env supplied.
+    [Fact]
+    public async Task ARemovedNameNeverReachesTheChildWhateverSuppliedItAsync()
+    {
+        string fromHost = "CLAUSTRUM_TEST_HOST_" + Guid.NewGuid().ToString("N");
+        string fromSpec = "CLAUSTRUM_TEST_SPEC_" + Guid.NewGuid().ToString("N");
+        EnvPlatform platform = new(ClaustrumOs.Linux, new Dictionary<string, string>
+        {
+            ["ANTHROPIC_AUTH_TOKEN"] = "host-token-" + fromHost, // allow-listed by the ANTHROPIC_ prefix
+            [fromHost] = "host-value-" + fromHost,               // only passthrough-all lets this one in
+            ["ANTHROPIC_OTHER"] = "kept-by-allow-list",
+        });
+
+        foreach (bool passthroughAll in new[] { false, true })
+        {
+            string stdout = await DumpAsync(platform, new Dictionary<string, string> { [fromSpec] = "spec-value-" + fromSpec }, [fromHost, "ANTHROPIC_AUTH_TOKEN", fromSpec], passthroughAll);
+
+            Assert.DoesNotContain("host-token-", stdout, StringComparison.Ordinal);
+            Assert.DoesNotContain("host-value-", stdout, StringComparison.Ordinal);
+            Assert.DoesNotContain("spec-value-", stdout, StringComparison.Ordinal);
+            Assert.Contains("ANTHROPIC_OTHER=kept-by-allow-list", stdout, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task ANameNobodyRemovesStillReachesTheChildAlongsideTheRemovedOneAsync()
+    {
+        EnvPlatform platform = new(ClaustrumOs.Linux, new Dictionary<string, string> { ["ANTHROPIC_AUTH_TOKEN"] = "host-token" });
+
+        string stdout = await DumpAsync(platform, new Dictionary<string, string> { ["CLAUSTRUM_TEST_INJECTED"] = "hello" }, ["ANTHROPIC_BASE_URL"], passthroughAll: false);
+
+        Assert.Contains("ANTHROPIC_AUTH_TOKEN=host-token", stdout, StringComparison.Ordinal);
+        Assert.Contains("CLAUSTRUM_TEST_INJECTED=hello", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnUnixARemovedNameMatchesExactlyAndADifferentlyCasedOneSurvivesAsync()
+    {
+        string stdout = await DumpAsync(new EnvPlatform(ClaustrumOs.Linux, []), new Dictionary<string, string> { ["anthropic_auth_token"] = "lower-case-survives", ["ANTHROPIC_AUTH_TOKEN"] = "upper-case-goes" }, ["ANTHROPIC_AUTH_TOKEN"], passthroughAll: false);
+
+        Assert.Contains("anthropic_auth_token=lower-case-survives", stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("upper-case-goes", stdout, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OnWindowsARemovedNameMatchesWhateverItsCaseAsync()
+    {
+        string stdout = await DumpAsync(new EnvPlatform(ClaustrumOs.Windows, []), new Dictionary<string, string> { ["anthropic_auth_token"] = "lower-case-goes", ["Anthropic_Base_Url"] = "mixed-case-goes", ["KEEP_ME"] = "kept" }, ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"], passthroughAll: false);
+
+        Assert.DoesNotContain("lower-case-goes", stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain("mixed-case-goes", stdout, StringComparison.Ordinal);
+        Assert.Contains("KEEP_ME=kept", stdout, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> DumpAsync(IPlatform platform, Dictionary<string, string> specEnv, string[] removeEnv, bool passthroughAll)
+    {
+        JobPaths job = CreateTempJob();
+        try
+        {
+            (string exe, string[] args) = DumpEnvCommand();
+            ProcessSpec spec = new(exe, args, Path.GetTempPath(), specEnv, [], RemoveEnv: removeEnv);
+
+            ProcessOutcome outcome = await new ProcessRunner(platform).RunAsync(spec, backendConfig: null, job, passthroughAll, onStreamLine: null, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.Equal(0, outcome.ExitCode);
+            return outcome.Stdout;
+        }
+        finally
+        {
+            Directory.Delete(job.Directory, recursive: true);
+        }
+    }
+
+    // The real platform's PATH (so `sh`/`cmd` resolve and run) with another OS's name rules and a chosen host environment added.
+    private sealed class EnvPlatform(ClaustrumOs os, Dictionary<string, string> hostEnv) : IPlatform
+    {
+        private readonly RealPlatform real = new();
+
+        public ClaustrumOs Os => os;
+        public string HomeDirectory => real.HomeDirectory;
+        public string? GetEnvironmentVariable(string name) => GetEnvironmentVariables().GetValueOrDefault(name);
+        public IReadOnlyDictionary<string, string> GetEnvironmentVariables()
+        {
+            Dictionary<string, string> env = new(StringComparer.Ordinal);
+            foreach ((string name, string value) in real.GetEnvironmentVariables())
+            {
+                if (name.ToUpperInvariant() is "PATH" or "SYSTEMROOT" or "COMSPEC" or "PATHEXT")
+                    env[name] = value;
+            }
+
+            foreach ((string name, string value) in hostEnv)
+                env[name] = value;
+
+            return env;
+        }
+
+        public string[] GetPathEntries() => real.GetPathEntries();
+        public string[] GetPathExtensions() => real.GetPathExtensions();
+        public bool FileExists(string path) => real.FileExists(path);
+        public bool PathExists(string path) => real.PathExists(path);
+        public string ReadAllText(string path) => real.ReadAllText(path);
+        public string? ReadRegularFileText(string path, out string? refusal) => real.ReadRegularFileText(path, out refusal);
+    }
+
     // Finding #11's fix is two lines that have to stay together: RedirectStandardInput = true *and*
     // StandardInput.Close(). Redirecting without closing leaves the child on a pipe nobody ever
     // writes to, so a child that reads stdin blocks until the run's own timeout — which is what this

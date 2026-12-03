@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 using Claustrum.Core.Config;
@@ -19,8 +20,25 @@ namespace Claustrum.Core.Backends.Claude;
 // from stdin when argv carries none. Parse tells single-object `json` from `stream-json` JSONL by
 // parsing stdout as one JSON document first (a JSONL stream has trailing content, which JsonDocument
 // rejects). Every run is stream-json since 2026-10-15; the single-document form still parses.
-public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
+public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IBackend, IPostRunHook
 {
+    /// <summary>The second spelling of this backend (#159): the same `claude` binary, paid by a Console API key instead of the login.</summary>
+    public const string ConsoleName = "claude-console";
+
+    /// <summary>Where a claude-console run reads its key (caller `--env` first, then the parent): a name Claude Code does not read, so it is harmless to every backend.</summary>
+    public const string ConsoleKeyVariable = "CLAUSTRUM_ANTHROPIC_API_KEY";
+
+    private const string SubscriptionName = "claude";
+    private const string KeyVariable = "ANTHROPIC_API_KEY";
+
+    // What a claude-console child never gets: whatever outranks ANTHROPIC_API_KEY (the token, a cloud provider) or sends it elsewhere (the base URL)
+    // — the Console key goes to Anthropic's own endpoint only (NOTES.md "claude-console: the paying account is part of the model spec").
+    private static readonly string[] consoleRemoved =
+        ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
+
+    [StringSyntax(StringSyntaxAttribute.Json)]
+    private const string ConsoleSettings = """{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com"}}""";
+
     private static readonly TimeSpan detectTimeout = TimeSpan.FromSeconds(10);
 
     public IStreamFormatter? CreateStreamFormatter(string cwd) => new ClaudeStreamFormatter(cwd);
@@ -36,7 +54,10 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
     // called Agent, and only --disallowedTools takes it away").
     private const string SubagentTools = "Agent,Task";
 
-    public string Name => "claude";
+    public string Name => console ? ConsoleName : SubscriptionName;
+
+    // Plays claude's roles under either name, as acp-opencode plays opencode's.
+    public string Harness => SubscriptionName;
 
     public ILiveProtocol? LiveProtocol => ClaudeLiveProtocol.Instance;
 
@@ -46,11 +67,20 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
 
     public RunTrace? Trace(string stdout) => ClaudeTrace.Read(stdout);
 
-    public Task<Doctor> DetectAsync(BackendConfig? config, CancellationToken cancellationToken) =>
-        VersionProbe.RunAsync(Name, ["--version"], config, platform, cancellationToken, detectTimeout);
+    // claude-console without its key is a Problem, as the api backend's no-key is: `--probe` then skips the paid round trip.
+    public async Task<Doctor> DetectAsync(BackendConfig? config, CancellationToken cancellationToken)
+    {
+        Doctor doctor = await VersionProbe.RunAsync(SubscriptionName, ["--version"], config, platform, cancellationToken, detectTimeout);
+        return console && doctor.Found && string.IsNullOrEmpty(platform.GetEnvironmentVariable(ConsoleKeyVariable))
+            ? doctor with { Problems = [.. doctor.Problems, $"{ConsoleKeyVariable} is not set: every {ConsoleName} run is refused until it is"] }
+            : doctor;
+    }
 
     public ProcessSpec Build(ResolvedRun run)
     {
+        // Refused before anything is spawned, and never answered from the subscription: the name is the choice of account.
+        (Dictionary<string, string> env, string[]? removeEnv) = console ? ConsoleEnv(run.Env) : SubscriptionEnv(run.Env);
+
         bool resuming = run.ResumeSession is { Length: > 0 };
 
         List<string> args = ["-p"];
@@ -65,6 +95,10 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
             args.AddRange(["--input-format", "stream-json", "--replay-user-messages"]);
 
         args.AddRange(["--model", run.Role.Model]);
+
+        // An inline --settings env block beats a repo's own `.claude/settings.json` one (measured 2026-12-02, 2.1.334), which could otherwise send the key to another host.
+        if (console)
+            args.AddRange(["--settings", ConsoleSettings]);
         args.AddRange(["--append-system-prompt-file", run.SystemPromptFilePath]);
 
         // #128: without --strict-mcp-config every role loaded the operator's user-level servers (~12k cache-creation
@@ -108,10 +142,59 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
         if (approvalWarning is not null)
             warnings.Add(approvalWarning);
 
-        return new ProcessSpec(Name, [.. args], run.Cwd, run.Env, [], StdinText: stdinText, McpServers: mcp.Servers, Warnings: warnings.Count > 0 ? [.. warnings] : null);
+        return new ProcessSpec(SubscriptionName, [.. args], run.Cwd, env, [], StdinText: stdinText, McpServers: mcp.Servers, Warnings: warnings.Count > 0 ? [.. warnings] : null, RemoveEnv: removeEnv);
+    }
+
+    // The key is the caller's `--env` first, then the parent's, as every variable is. It wins over a caller's own ANTHROPIC_API_KEY (names match as the
+    // child's OS reads them), and rides under its canonical name too, so a key that arrived as `claustrum_anthropic_api_key` on Windows is still one nested runs find.
+    private (Dictionary<string, string> Env, string[] Removed) ConsoleEnv(Dictionary<string, string> callerEnv)
+    {
+        if (Effective(callerEnv, ConsoleKeyVariable) is not { Length: > 0 } key)
+            throw new InvalidOperationException($"{ConsoleName} needs {ConsoleKeyVariable} set: the run was not started ('{SubscriptionName}:' is the subscription spelling)");
+
+        Dictionary<string, string> env = WithoutName(WithoutName(callerEnv, KeyVariable), ConsoleKeyVariable);
+        env[KeyVariable] = key;
+        env[ConsoleKeyVariable] = key;
+        return (env, consoleRemoved);
+    }
+
+    // 2026-12-02: a nested run under a claude-console parent inherits that child's ANTHROPIC_API_KEY, which is the Console key: `claude:` must not pay with it.
+    // Equal to the key claustrum was given for the console means it is that key and not the caller's own; any other value keeps its old behaviour.
+    private (Dictionary<string, string> Env, string[]? Removed) SubscriptionEnv(Dictionary<string, string> callerEnv)
+    {
+        string? inherited = Effective(callerEnv, KeyVariable);
+        return inherited is { Length: > 0 } && string.Equals(inherited, Effective(callerEnv, ConsoleKeyVariable), StringComparison.Ordinal)
+            ? (WithoutName(callerEnv, KeyVariable), [KeyVariable])
+            : (callerEnv, null);
+    }
+
+    private string? Effective(Dictionary<string, string> callerEnv, string name)
+    {
+        StringComparer names = EnvNames.Comparer(platform);
+        foreach ((string key, string value) in callerEnv)
+        {
+            if (names.Equals(key, name))
+                return value;
+        }
+
+        return platform.GetEnvironmentVariable(name);
+    }
+
+    private Dictionary<string, string> WithoutName(Dictionary<string, string> env, string name)
+    {
+        StringComparer names = EnvNames.Comparer(platform);
+        return new Dictionary<string, string>(env.Where(entry => !names.Equals(entry.Key, name)), StringComparer.Ordinal);
     }
 
     public ParsedOutput Parse(string stdout, string stderr, int exitCode)
+    {
+        ParsedOutput parsed = ParseOutput(stdout, stderr, exitCode);
+        return console && parsed.AuthSource is { } source && source != KeyVariable
+            ? parsed with { Warnings = [$"{ConsoleName}: the run did not use the Console key ({ConsoleKeyVariable}): claude reported apiKeySource '{source}'"] }
+            : parsed;
+    }
+
+    private static ParsedOutput ParseOutput(string stdout, string stderr, int exitCode)
     {
         string trimmed = stdout.Trim();
         if (trimmed.Length == 0)
@@ -293,6 +376,7 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
         HashSet<string> toolCalls = [];
         int results = 0;
         string? assistantError = null;
+        string? authSource = null;
 
         foreach (string rawLine in text.Split('\n'))
         {
@@ -339,18 +423,20 @@ public sealed class ClaudeBackend(IPlatform platform) : IBackend, IPostRunHook
                 }
                 else if (type == "user")
                     ForgetErroredToolCalls(root, toolCalls);
+                else if (type == "system" && TryGetString(root, "subtype") == "init")
+                    authSource ??= TryGetString(root, "apiKeySource");
             }
         }
 
         // No result line (a killed run): events are noise as a message, so stderr speaks if it has anything.
         if (lastResult is not { } result)
-            return new ParsedOutput(sawEvent && stderr.Trim().Length > 0 ? stderr : text, null, null, null, [.. reportedEdits], null, IsError: exitCode != 0);
+            return new ParsedOutput(sawEvent && stderr.Trim().Length > 0 ? stderr : text, null, null, null, [.. reportedEdits], null, IsError: exitCode != 0, AuthSource: authSource);
 
         // A live session (#124) has one `result` per turn and the cost is the last one's running total. The text
         // is the last turn's too, unless a message that crossed the report on stdin made a turn after it: then
         // the turn that carries the report stays the final message.
         ParsedOutput parsed = BuildFromResult(result, exitCode, reportedEdits);
-        parsed = parsed with { ToolCallsCompleted = results == 1 ? toolCalls.Count : null, Steps = results == 1 ? NumTurns(result) : null };
+        parsed = parsed with { ToolCallsCompleted = results == 1 ? toolCalls.Count : null, Steps = results == 1 ? NumTurns(result) : null, AuthSource = authSource };
         if (parsed.ErrorKind == ErrorKind.Other && assistantError is not null)
             parsed = parsed with { ErrorKind = ClassifyAssistantError(assistantError) };
 

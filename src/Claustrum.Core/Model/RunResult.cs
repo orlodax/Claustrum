@@ -48,4 +48,7 @@ public sealed record RunResult(
     string? FallbackOf = null,
     string? RetriedAs = null,
     // #145: what in the environment got in the job's way. Non-empty turns `success` into `success_with_issues`.
-    EnvironmentIssue[]? EnvironmentIssues = null);
+    EnvironmentIssue[]? EnvironmentIssues = null,
+    // #159: which credential the run used, as claude's init line names it (`apiKeySource`: ANTHROPIC_API_KEY, none, apiKeyHelper, ...).
+    // Null for a backend that says nothing and for a run whose stream never reached its init line.
+    string? AuthSource = null);

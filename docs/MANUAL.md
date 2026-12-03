@@ -12,7 +12,7 @@ onto a machine is [INSTALL.md](INSTALL.md); running it on a real task for the fi
 | Word | Meaning |
 |---|---|
 | **harness** | a coding-agent product with a CLI: Claude Code, opencode, Cursor's `cursor-agent`, GitHub Copilot CLI, OpenAI's Codex CLI |
-| **backend** | Claustrum's adapter for one harness (`claude`, `opencode`, `cursor`, `copilot`, `codex`) or for a bare HTTP call (`api`) |
+| **backend** | Claustrum's adapter for one harness (`claude`, `opencode`, `cursor`, `copilot`, `codex`; `claude-console` is `claude` paid by a Console API key) or for a bare HTTP call (`api`) |
 | **role** | a job description shipped in the binary: `architect`, `builder`, `code-reviewer`, `ui-reviewer`, `tester`, `demo-author` |
 | **tier** | how hard a role thinks: `high` (base), `xhigh`, `max`; each tier names a model class and an effort |
 | **model class** | an alias a role names (`frontier-coding`, `cheap-coding`, …) that `claustrum.json` maps to a real `backend:model` |
@@ -447,7 +447,7 @@ system prompt already written. A repo that ships a role's parts for another harn
 `.claustrum/roles/<role>/role.json` `harnesses`.
 
 role.json `permissionByBackend` replaces `permission` on the backends it names, below `roles.<role>.permission` and
-`--permission`, which still win. The library uses it once: the architect is `full` on codex. Codex's `workspace-write`
+`--permission`, which still win. `claude-console` takes the `claude` entry unless it has its own. The library uses it once: the architect is `full` on codex. Codex's `workspace-write`
 sandbox writes only the working directory, `/tmp` and `$TMPDIR`. The architect writes more: its delegations keep their jobs
 under `~/.claustrum`, and its integration writes a linked worktree's git dir. So it runs unsandboxed there, as its commands
 already do on claude and opencode. The roles it starts get their own levels: a codex code-reviewer under it is still
@@ -546,6 +546,7 @@ One JSON document, `schema_version: "1"`, snake_case, additive changes only:
 | `worktree`, `branch` | runner | for any isolated run (`max_parallel > 1` or `--branch`): where it ran, and the branch — `claustrum/<job_id>`, or the `--branch` name |
 | `commit` | runner, git | isolated runs: the branch tip after the run when the run moved it — the runner's commit of what was left uncommitted, or the role's own; `null` when nothing changed, or when the commit failed (then `warnings[]` says the work was left uncommitted, and on which branch), or was skipped because the worktree's path was no longer the job's worktree on its branch |
 | `cost_usd`, `usage` | backend | `null` for copilot and cursor, which report neither; codex reports `usage` with a `null` `cost_usd` |
+| `auth_source` | backend | `claude` and `claude-console` only: which credential Claude Code said it used, from its init line's `apiKeySource` (`ANTHROPIC_API_KEY`, `none` for the subscription login, `apiKeyHelper`, ...); `null` for every other backend and when the stream never reached its init line. On `claude-console` any value but `ANTHROPIC_API_KEY` adds a `warnings[]` entry: the run did not use the Console key |
 | `session_id` | backend | for `--resume` |
 | `exit_code`, `duration_seconds`, `log_path` | runner | `log_path` is the job's `stdout.log` |
 | `warnings[]` | runner | e.g. several report fences, last one won; work left uncommitted on an isolated run's branch |
@@ -734,6 +735,7 @@ one says so in `warnings[]`. What each backend accepts as an id:
 | Backend | Model id form | Verified ids |
 |---|---|---|
 | `claude` | Claude Code's own names | `opus`, `sonnet`, `haiku` |
+| `claude-console` | the same names as `claude`; billed to the Console API key in `CLAUSTRUM_ANTHROPIC_API_KEY`, not to the subscription | not yet run with a real Console key (none on the measuring machine): `claude-console:opus` |
 | `opencode` | `provider/model`, e.g. `openrouter/deepseek/deepseek-v4-flash` | fixture-only on this machine (no key) |
 | `copilot` | Copilot's names | `auto` — the built-in default `opus` is refused before any API call |
 | `cursor` | Cursor's names | `auto` — the only id a Free plan accepts |
@@ -744,10 +746,15 @@ one says so in `warnings[]`. What each backend accepts as an id:
 TEMP TMP SystemRoot ComSpec LANG SHELL TERM XDG_* *_API_KEY ANTHROPIC_* OPENROUTER_* OPENCODE_*
 CURSOR_* COPILOT_* OPENAI_* CODEX_HOME GH_TOKEN GITHUB_TOKEN NODE_*`, plus `--env K=V`; `env_passthrough: all` disables
 the filter. `CLAUSTRUM_*` is deliberately **not** forwarded except `CLAUSTRUM_PARENT_JOB` and
-`CLAUSTRUM_HOME`, which the runner sets itself for a tree.
+`CLAUSTRUM_HOME`, which the runner sets itself for a tree, and `CLAUSTRUM_ANTHROPIC_API_KEY`, which the `*_API_KEY` rule
+forwards under its own name so that a run nested in a job tree can still start a `claude-console` run (Claude Code does not
+read that name). Only a `claude-console` run sets `ANTHROPIC_API_KEY` from it. That child has `ANTHROPIC_AUTH_TOKEN`,
+`ANTHROPIC_BASE_URL` and `CLAUDE_CODE_USE_BEDROCK`/`_VERTEX`/`_FOUNDRY` removed from its process environment and its
+endpoint pinned with `--settings` (below); a repo's Claude settings (env block, hooks) are otherwise still honoured.
 
 **Claustrum's own variables**: `CLAUSTRUM_HOME` (jobs, budget ledgers; default `~/.claustrum`),
-`CLAUSTRUM_PARENT_JOB` (membership in a tree, §10), `CLAUSTRUM_SKIP_PROBE=1`, `CLAUSTRUM_DEBUG=1`
+`CLAUSTRUM_PARENT_JOB` (membership in a tree, §10), `CLAUSTRUM_ANTHROPIC_API_KEY` (the Console key of `claude-console`, §13),
+`CLAUSTRUM_SKIP_PROBE=1`, `CLAUSTRUM_DEBUG=1`
 (print the stack trace behind an unexpected `error:`), `CLAUSTRUM_NO_SPLASH` (any value: no logo on a
 bare `claustrum`, as with `NO_COLOR` or a redirected stdout), and the three config overrides above.
 `CLAUSTRUM_SMOKE_MODEL_<BACKEND>` and `CLAUSTRUM_SMOKE_COORDINATE_MODEL` choose the smoke scripts'
@@ -1168,12 +1175,36 @@ end, call `coordinate` and relay `job_status`.
 | Backend | Install | Auth | Role injection | Cost in receipt |
 |---|---|---|---|---|
 | `claude` | `npm i -g @anthropic-ai/claude-code` | Claude Code login or `ANTHROPIC_API_KEY`; `CLAUDE_CONFIG_DIR` is passed through, and `doctor` prints it as `config dir:` | `--append-system-prompt-file <job>/system.md`; the brief fed on **stdin**, never argv | yes (`total_cost_usd`) |
+| `claude-console` | the `claude` binary above (`backends.claude-console.path` overrides it) | `CLAUSTRUM_ANTHROPIC_API_KEY`, a Console API key, handed to the child as `ANTHROPIC_API_KEY`; never the login | as `claude` | yes (`total_cost_usd`, real spend here) |
 | `opencode` | `npm i -g opencode-ai` | `OPENROUTER_API_KEY` / `DEEPSEEK_API_KEY` / `opencode auth` | inline agent in `OPENCODE_CONFIG_CONTENT`, process-scoped | from the JSONL usage events |
 | `cursor` | Cursor's `cursor-agent` installer (not the npm package of that name) | `cursor-agent login` or `CURSOR_API_KEY` | role prefixed to the prompt, fed on **stdin**; `-f` always (an untrusted workspace is a fast exit 1) | **none**; usage tokens only |
 | `codex` | `npm i -g @openai/codex` | `codex login` (a ChatGPT plan) or `codex login --with-api-key` (an OpenAI key), stored in `$CODEX_HOME/auth.json`, default `~/.codex`; or `CODEX_API_KEY` in the environment — **not** `OPENAI_API_KEY`, which `codex exec` does not read | role prefixed to the prompt, fed on **stdin** as `codex exec --json … -`; codex reads the repo's `AGENTS.md` itself; always `--skip-git-repo-check --ignore-rules --ignore-user-config`, so no `.rules` allow rule, no `config.toml` (yours or a repo's `.codex/`) and none of your codex MCP servers reach a run; no `sync` target | **none**; usage tokens only |
 | `copilot` | `npm i -g @github/copilot` | logged in (`~/.copilot/config.json`) or `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` | per-job `.agent.md` via `--add-dir`, agent `claustrum-<role>` | **none** (`assistant.usage` is suppressed in JSON mode); `--reasoning-effort` is omitted for `auto` |
 | `api` | `curl` | `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` by model prefix | system message (with `AGENTS.md`/`CLAUDE.md` inlined, §4); **no tools**, `changed_files` always empty | yes |
 | `acp-opencode` | opencode (as above) | opencode's | the same `OPENCODE_CONFIG_CONTENT` agent, chosen with `session/set_config_option`: `model`, then `effort` (only for a `#variant` model id), then `mode`; the brief as the first `session/prompt` | yes: `opencode session export` after every run (a continued session: after minus before); if the export fails, only a fresh run whose last turn finished and was priced keeps the stream's last `usage_update`, every other run charges the cap with a warning |
+
+**`claude-console`.** The paying account is part of the model spec: `claude:opus` runs on the subscription's limits,
+`claude-console:opus` on Console API credits, so a cast can mix them per role and name one as the other's fallback. It is
+the same `claude` binary, argv, role injection, permission flags and `harnesses` (it plays claude's roles). A run without
+`CLAUSTRUM_ANTHROPIC_API_KEY` set is refused before anything is spawned (`status: failed`, `exit_code: -1`, an `error`
+naming the variable), never answered from the subscription. The key is handed to the child as `ANTHROPIC_API_KEY`
+and wins over a caller's `--env ANTHROPIC_API_KEY=` (names match as the child's OS reads them: ignoring case on Windows only); `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and the
+three `CLAUDE_CODE_USE_*` switches are removed from its environment. The key is read from the caller's `--env` first,
+then from Claustrum's own environment. The run also passes `--settings '{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com"}}'`:
+removing variables from the process does not cover the `env` block of a repo's `.claude/settings.json`, which could send the key
+to another host, and an inline `--settings` block wins over it. That is all that is guaranteed: a repo's Claude settings
+(other env entries, hooks, which run commands that can read any forwarded key) are still honoured, so run `claude-console` only
+in repos whose `.claude/` you trust. Conversely a `claude:` run never pays with the Console key: a nested `claude:` run under a
+`claude-console` parent inherits the parent's `ANTHROPIC_API_KEY`, and when that equals `CLAUSTRUM_ANTHROPIC_API_KEY`
+it is dropped from the child. Inside a `claude-console` subtree `claude:` is therefore always the login (the caller's own
+`ANTHROPIC_API_KEY`, token, base URL and cloud-provider switches did not get past the console run), while `api` and opencode
+Anthropic calls there use the Console key. Outside one, an `ANTHROPIC_API_KEY` of any other value is passed as before. Side effects:
+with a key, Claude Code loads no claude.ai connectors and says so on stderr (local MCP servers are unaffected), and
+`cost_usd` is money spent. The role's own shell tools can read the key from their environment, as they can any forwarded
+`*_API_KEY`, so a role that dumps its environment writes it into the job's logs; and a secret given with `--env` is stored
+in the job's `request.json` and, for a `needs_input` job, in its `resume.json`. `backends doctor claude-console` lists a missing `CLAUSTRUM_ANTHROPIC_API_KEY` as a problem (and so
+skips the paid `--probe`), and `--probe` reports the variable as set or not set, never its value. `claude:` is the
+subscription unless an `ANTHROPIC_API_KEY` of your own is in the environment, which `claude` still forwards.
 
 **ACP backends.** `acp-opencode` drives `opencode acp` over the Agent Client Protocol (JSON-RPC on the process's own
 stdin and stdout) instead of `opencode run`. It is opt-in: pick it with `--backend acp-opencode` or a model alias

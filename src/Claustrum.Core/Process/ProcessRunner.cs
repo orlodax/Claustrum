@@ -213,6 +213,12 @@ public sealed class ProcessRunner(IPlatform platform)
         foreach (KeyValuePair<string, string> entry in EnvAllowList.Build(platform, spec.Env, envPassthroughAll))
             startInfo.Environment[entry.Key] = entry.Value;
 
+        // Names match as the child's OS reads them: a Windows child sees `anthropic_auth_token` as its upper-case twin, a Unix one does not.
+        StringComparer names = EnvNames.Comparer(platform);
+        string[] removed = [.. startInfo.Environment.Keys.Where(key => spec.RemoveEnv?.Contains(key, names) == true)];
+        foreach (string name in removed)
+            startInfo.Environment.Remove(name);
+
         return startInfo;
     }
 

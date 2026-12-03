@@ -62,7 +62,7 @@ public sealed class ClaustrumToolsTests(AppServicesHomeFixture fixture) : IDispo
         string json = ClaustrumTools.ListBackends();
 
         using JsonDocument document = JsonDocument.Parse(json);
-        Assert.Equal(["claude", "api", "opencode", "copilot", "cursor", "codex", "acp-opencode"], document.RootElement.EnumerateArray().Select(entry => entry.GetString()));
+        Assert.Equal(["claude", "claude-console", "api", "opencode", "copilot", "cursor", "codex", "acp-opencode"], document.RootElement.EnumerateArray().Select(entry => entry.GetString()));
     }
 
     [Fact]
@@ -72,14 +72,15 @@ public sealed class ClaustrumToolsTests(AppServicesHomeFixture fixture) : IDispo
 
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement backends = document.RootElement.GetProperty("backends");
-        Assert.Equal(7, backends.GetArrayLength());
+        Assert.Equal(8, backends.GetArrayLength());
         Assert.Equal("claude", backends[0].GetProperty("name").GetString());
-        Assert.Equal("api", backends[1].GetProperty("name").GetString());
-        Assert.Equal("opencode", backends[2].GetProperty("name").GetString());
-        Assert.Equal("copilot", backends[3].GetProperty("name").GetString());
-        Assert.Equal("cursor", backends[4].GetProperty("name").GetString());
-        Assert.Equal("codex", backends[5].GetProperty("name").GetString());
-        Assert.Equal("acp-opencode", backends[6].GetProperty("name").GetString());
+        Assert.Equal("claude-console", backends[1].GetProperty("name").GetString());
+        Assert.Equal("api", backends[2].GetProperty("name").GetString());
+        Assert.Equal("opencode", backends[3].GetProperty("name").GetString());
+        Assert.Equal("copilot", backends[4].GetProperty("name").GetString());
+        Assert.Equal("cursor", backends[5].GetProperty("name").GetString());
+        Assert.Equal("codex", backends[6].GetProperty("name").GetString());
+        Assert.Equal("acp-opencode", backends[7].GetProperty("name").GetString());
     }
 
     // Issue #17: BackendDoctorEntry.Advisories mirrors Doctor.Advisories — every entry carries the
