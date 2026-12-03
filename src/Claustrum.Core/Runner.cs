@@ -317,14 +317,15 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
                 Raw: parsed.Raw,
                 Report: extracted.Report,
                 ReportStatus: extracted.Status,
-                Warnings: [.. postWarnings ?? [], .. extracted.Warnings, .. asked.Warnings, .. branch.Warnings, .. detected.Warnings],
+                Warnings: [.. postWarnings ?? [], .. parsed.Warnings ?? [], .. extracted.Warnings, .. asked.Warnings, .. branch.Warnings, .. detected.Warnings],
                 Commit: branch.Commit,
                 Conversation: ConversationOf(job, live, notes),
                 Questions: asked.Questions,
                 ErrorKind: errorKind,
                 ErrorDetail: errorKind is null ? null : parsed.ErrorDetail,
                 BeforeAnyWork: beforeAnyWork,
-                EnvironmentIssues: detected.Issues.Length > 0 ? detected.Issues : null);
+                EnvironmentIssues: detected.Issues.Length > 0 ? detected.Issues : null,
+                AuthSource: parsed.AuthSource);
 
             return await FinishAsync(job, reservation, result, ran: true, runOptions);
         }

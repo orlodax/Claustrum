@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 using Claustrum.Core.Backends;
+using Claustrum.Core.Backends.Claude;
 using Claustrum.Core.Config;
 using Claustrum.Core.IO;
 using Claustrum.Core.Process;
@@ -85,13 +86,13 @@ public static class BackendsCommands
                 Console.WriteLine($"  advisory: {advisory}");
 
             // #57: free, so printed without --probe — and a path, not a secret, so its value is shown.
-            if (backend.Name == "claude")
+            if (backend.Harness == "claude")
                 Console.WriteLine($"  config dir: {ClaudeConfigDirStatus()}");
 
             if (probe)
             {
                 // An ACP backend logs in as its harness does (#130): acp-opencode reports opencode's auth.
-                Console.WriteLine($"  auth:    {AuthStatusFor(backend.Harness)}");
+                Console.WriteLine($"  auth:    {(backend.Name == ClaudeBackend.ConsoleName ? ConsoleAuthStatus() : AuthStatusFor(backend.Harness))}");
                 Console.WriteLine($"  os:      {OsStatusFor(doctor.Path, cwd)}");
                 Console.WriteLine($"  probe:   {await ProbeLineAsync(backend, doctor, config, probeSkipped)}");
             }
@@ -169,6 +170,12 @@ public static class BackendsCommands
         AppServices.Platform.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } configDir
             ? $"{configDir} (CLAUDE_CONFIG_DIR)"
             : "default (~/.claude; CLAUDE_CONFIG_DIR not set)";
+
+    // claude-console is paid by one variable and by nothing else: no login file is ever its fallback (#159).
+    private static string ConsoleAuthStatus() =>
+        string.IsNullOrEmpty(AppServices.Platform.GetEnvironmentVariable(ClaudeBackend.ConsoleKeyVariable))
+            ? "not set (this backend never falls back to a login)"
+            : $"present ({ClaudeBackend.ConsoleKeyVariable} set)";
 
     // opencode reads either extension; the .jsonc is only named when there is no .json, so the line
     // always describes the file that actually decides.

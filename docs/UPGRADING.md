@@ -4,6 +4,23 @@
 
 ### What's new
 
+- **A `claude-console` backend runs Claude Code on Console API credits (#159).** `claude-console:<model>` (`--model
+  claude-console:opus`, or an alias) is the same `claude` binary as `claude:<model>`, but billed to a Console API key while
+  `claude:` and the Claude Code session that calls Claustrum stay on the subscription. Set `CLAUSTRUM_ANTHROPIC_API_KEY`; a run
+  without it is refused before anything is spawned, never answered from the subscription. It plays claude's roles, and a
+  role's `permissionByBackend.claude` entry applies to it unless it has its own `claude-console` one. `backends doctor
+  claude-console --probe` shows whether the variable is set, never its value. `cost_usd` is real spend on it, and claude
+  loads no claude.ai connectors (it says so on stderr).
+  - **A new receipt field: `auth_source`.** Which credential Claude Code reported using (its init line's `apiKeySource`:
+    `ANTHROPIC_API_KEY`, `none` for the login, ...), on `claude` and `claude-console` receipts; `null` elsewhere. On
+    `claude-console` any other value adds a warning that the run did not use the Console key.
+  - **Which key a claude run gets.** `CLAUSTRUM_ANTHROPIC_API_KEY` is forwarded like any `*_API_KEY` (so a run nested in a job
+    tree can start `claude-console` runs); Claude Code does not read that name. The `claude-console` child has
+    `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and `CLAUDE_CODE_USE_BEDROCK`/`_VERTEX`/`_FOUNDRY` removed, and its endpoint
+    pinned to `https://api.anthropic.com` with an inline `--settings` env block (which beats a repo's `.claude/settings.json`;
+    that file's other entries and hooks are still honoured, so use it in repos you trust). A `claude:` run
+    drops `ANTHROPIC_API_KEY` from its child when it equals `CLAUSTRUM_ANTHROPIC_API_KEY` (the Console key a nested run
+    inherited); any other `ANTHROPIC_API_KEY` is passed as before.
 - **ui-reviewer and demo-author now run on opencode (#135).** The browser roles list `opencode` in their `harnesses`
   and ship harness-neutral `browser.md` and `environment.md` parts (a harness-specific `browser.<harness>.md` still
   wins, then the neutral file, then a legacy `browser.default.md`). Synced for opencode the ui-reviewer carries a

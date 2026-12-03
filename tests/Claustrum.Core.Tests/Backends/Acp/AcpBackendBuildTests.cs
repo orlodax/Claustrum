@@ -222,11 +222,11 @@ public sealed class AcpBackendBuildTests
     // ---- the registry ------------------------------------------------------------------------------------------
 
     [Fact]
-    public void TheDefaultRegistryHasSevenBackendsAndAcpOpencodeIsTheLast()
+    public void TheDefaultRegistryHasEightBackendsAndAcpOpencodeIsTheLast()
     {
         BackendRegistry registry = BackendRegistry.CreateDefault(platform);
 
-        Assert.Equal(["claude", "api", "opencode", "copilot", "cursor", "codex", "acp-opencode"], registry.All.Select(entry => entry.Name));
+        Assert.Equal(["claude", "claude-console", "api", "opencode", "copilot", "cursor", "codex", "acp-opencode"], registry.All.Select(entry => entry.Name));
         Assert.True(registry.TryGet("acp-opencode", out IBackend? found));
         Assert.IsType<AcpBackend>(found);
     }
@@ -236,7 +236,10 @@ public sealed class AcpBackendBuildTests
     {
         BackendRegistry registry = BackendRegistry.CreateDefault(platform);
 
-        foreach (IBackend other in registry.All.Where(entry => entry.Name != "acp-opencode"))
+        // claude-console is the one other name with a harness of its own (#159): it plays claude's roles.
+        Assert.Equal("claude", registry.All.Single(entry => entry.Name == "claude-console").Harness);
+
+        foreach (IBackend other in registry.All.Where(entry => entry.Name is not ("acp-opencode" or "claude-console")))
         {
             Assert.Equal(other.Name, other.Harness);
             Assert.IsNotType<AcpBackend>(other);

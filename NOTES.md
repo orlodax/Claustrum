@@ -7497,3 +7497,78 @@ codex --model gpt-6.1-sol --no-live` with a brief to delegate exactly one code-r
 `backend.json` `permission: "readonly"`; the architect's own (`…-6a66f8a2`) says `permission: "full"`. Both finished `success`, and
 no file changed. So the nested Claustrum and the nested codex both work from inside `danger-full-access`. Integration (rebase,
 fast-forward in a builder's worktree) was not exercised by that run.
+
+## claude-console: the paying account is part of the model spec (2026-12-02, issue #159)
+
+`claude-console:<model>` is the `claude` backend under a second name: one `ClaudeBackend` class built with `console: true`, one more line in
+`BackendRegistry.CreateDefault`. `Name` is `claude-console`, `Harness` stays `claude` (the `acp-opencode` shape), the spawned executable is
+`claude` for both, and `backends.claude-console.path` overrides the binary because `ProcessRunner` and `VersionProbe` look the config up by
+backend name and locate by `Exe`. `claude:opus` pays from the subscription, `claude-console:opus` from Console credits, so a cast mixes
+them per role and one can be the other's `fallback`.
+
+**Measured (2026-12-02, claude 2.1.334).** `claude -p` with `ANTHROPIC_API_KEY` in its own environment and a subscription login on disk: the
+`system/init` line says `apiKeySource: "ANTHROPIC_API_KEY"` (a bogus key answers `Invalid API key`, cost 0). The same run without the
+variable: `apiKeySource: "none"`, answered on the subscription. Claude's docs: in `-p` mode the key is always used when present; precedence is
+cloud provider, then `ANTHROPIC_AUTH_TOKEN`, then `ANTHROPIC_API_KEY`, then `apiKeyHelper`, then `CLAUDE_CODE_OAUTH_TOKEN`, then the login.
+Re-run through the built binary the same day: no key set, `status: failed`, `exit_code: -1`, `error` naming the variable, `auth_source: null`;
+a bogus `CLAUSTRUM_ANTHROPIC_API_KEY` beside `ANTHROPIC_AUTH_TOKEN=tok` and `--env ANTHROPIC_API_KEY=other`: `auth_source:
+"ANTHROPIC_API_KEY"`, `Invalid API key`, cost 0; `claude:haiku` in the same environment: `auth_source: "none"`, answered, so the key did not leak
+into the subscription backend.
+
+**The key's route.** `CLAUSTRUM_ANTHROPIC_API_KEY` is a name Claude Code does not read, so the calling session may export it harmlessly. It is read
+from the caller's `--env` first, then the parent's environment. `ClaudeBackend.Build` copies `run.Env` without `ANTHROPIC_API_KEY` or the key's own name,
+sets both to the key (the canonical name too, so a key that arrived differently cased on Windows is still one nested runs find), and names in the new
+`ProcessSpec.RemoveEnv` the variables that outrank the key or point it elsewhere: `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
+`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`. `ProcessRunner.StartInfoFor` applies the list after `EnvAllowList.Build`. Names are compared as the child's
+OS reads them (`EnvNames.Comparer(platform)`: ignoring case on Windows only; matching ignoring case everywhere let a lower-case `--env` name count as the
+key on Linux while nested runs could not see it). A missing or empty variable throws from `Build` before anything is spawned (the `ApiBackend.RequireKey`
+route: the generic catch in `Runner.RunCoreAsync` makes a `failed` receipt, `ran: false`), and `DetectAsync` lists it as a Doctor problem, so `--probe` does
+not pay for a run that would be refused. The other `EnvAllowList.Build` callers (`OpencodeSessionExport`, `WorktreeHook`) do not run claude and take no removal list.
+
+**The endpoint is pinned through `--settings` (2026-12-02, claude 2.1.334).** Removing variables from the process does not cover the `env` block of Claude Code's
+own settings: a repo's `.claude/settings.json` with `{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:<port>"}}` made a `claude-console` run send the key as
+`x-api-key` to that host, with `auth_source: ANTHROPIC_API_KEY` and no warning (the confirm review's reproduction). An inline `--settings` env block beats the
+repo's file, so a `claude-console` run adds `--settings '{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com"}}'` (a constant: no reflection). It is in `Build`'s
+args, which every spawn goes through (a live session, a `--resume` turn). Nothing else in the backend passes `--settings`. The `claude` backend is not pinned. Re-measured at
+zero cost, bogus key, a Python listener on 127.0.0.1 and the repo file pointing at it, in a scratch repo: `claude-console` through `claustrum run` 0 requests at the
+listener (`Invalid API key`, cost 0); the unpinned `claude:` backend through `claustrum run` in the same repo 8 requests, so the repo's block is honoured there. A bare
+`claude -p` control in that repo did not reproduce (0 requests, in a fresh config dir and with the real one), which is unexplained; the session this was measured from
+also exports `ANTHROPIC_BASE_URL` itself, which the console run removes and the direct controls had to `unset`. **Not measured:** whether a settings-file
+`ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_USE_*` can still outrank the key, the user-level `~/.claude/settings.json`, and project hooks (a repo's settings can run
+commands that read any forwarded key, as every forwarded `*_API_KEY` already allows). `claude-console` belongs in repos whose `.claude/` you trust. On Windows an npm
+`.cmd` shim that is not unwrapped runs on `ArgumentList`; the JSON's quotes through it are untested.
+
+**Reversal, same day: the variable is forwarded, not withheld.** The first design withheld `CLAUSTRUM_ANTHROPIC_API_KEY` from every child. The
+blind review reproduced the cost: a role under a spawned architect delegates by running `claustrum run` from its own shell, that nested Claustrum
+inherits the child's filtered environment, and a nested `claude-console` run was refused ("needs CLAUSTRUM_ANTHROPIC_API_KEY set") in every job tree.
+`EnvAllowList` is back to what it was: the `_API_KEY` suffix forwards it like `OPENROUTER_API_KEY`, harmless to claude.
+
+**Rule B: a handed-down Console key never pays for `claude:`.** Forwarding made the opposite trap: under a `claude-console` parent, a nested
+`claude:haiku` inherited the parent child's `ANTHROPIC_API_KEY` (the Console key) and reported `auth_source: ANTHROPIC_API_KEY`. So the subscription
+backend drops `ANTHROPIC_API_KEY` from its child (`RemoveEnv`, and from the env copy when it came through `--env`) when the effective value (caller
+env, else the parent's) is non-empty and ordinally equal to the effective `CLAUSTRUM_ANTHROPIC_API_KEY`: equal means it is that key and not the
+caller's own. Any other value keeps today's behaviour, so inside a `claude-console` subtree `claude:` is always the login (what the caller had of its own did
+not get past the console run) and `api`/opencode Anthropic calls there use the Console key. Re-run with a fake `claude` and a nested `claustrum run` after the fix: the nested
+`claude-console` run got `auth_source: ANTHROPIC_API_KEY`, the nested `claude:` run `none`, and the console child's environment had no token, base URL
+or cloud switch.
+
+**The receipt.** `auth_source` is the first `system/init` line's `apiKeySource`, read by `ParseStream` in its existing pass (no second parse) and carried
+on `ParsedOutput.AuthSource` to `RunResult.AuthSource` (snake_case through the existing source-generated context). Null for other backends, for
+the single-document `json` form, and when no init line was seen. `ParsedOutput.Warnings` is the new channel for a backend's own post-run
+warning: on `claude-console` a seen value other than `ANTHROPIC_API_KEY` says the run did not use the Console key and which source it used.
+
+**Rejected.** A generic `backends.<name>.env_from` map: it is all-or-nothing per backend, allows no per-role mix of the two accounts, and the receipt
+stays silent on who paid. `--bare` with `apiKeyHelper`: bare skips CLAUDE.md, hooks and MCP, so it changes what a role is. Measured the same day, claude 2.1.334:
+`--settings '{"apiKeyHelper":"printenv CLAUSTRUM_ANTHROPIC_API_KEY"}'` with a bogus key and no `ANTHROPIC_API_KEY` hung over 120 s with no init line
+and no output (killed), so the helper route is out.
+
+**Side effects.** With a key claude prints on stderr "claude.ai connectors are disabled because ANTHROPIC_API_KEY or another auth source is set" and
+loads no claude.ai connectors (local MCP servers are unaffected). `total_cost_usd` is real spend. The key is in claude's own environment (and
+`CLAUSTRUM_ANTHROPIC_API_KEY` in a nested run's), so the role's shell tools can read it, as they can any forwarded `*_API_KEY`: a role that dumps its
+environment writes it into the job's logs. A secret given with `--env` is stored in `request.json` and, for a `needs_input` job, in `resume.json`. `claude:` stays the subscription only while `ANTHROPIC_API_KEY` is not in the caller's
+environment, since the `claude` backend still forwards it (unchanged).
+
+**Not measured.** A real paid run (no Console key on the measuring machine), and that its usage stays off the weekly limits (inferred from the docs,
+not stated word for word). `--resume` of a session across the two credentials: `ClaudeSessionCost` reads a session's last receipt whichever backend
+wrote it, which is assumed to be right. `acp-opencode` has the same `permissionByBackend` gap against `opencode` that `claude-console` closes for
+`claude` (`Config.PermissionOn`); it is left as it was.

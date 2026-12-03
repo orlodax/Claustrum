@@ -21,6 +21,7 @@ public sealed class BackendRegistry(IEnumerable<IBackend> backends)
 
     public static BackendRegistry CreateDefault(IPlatform platform) => new([
         new ClaudeBackend(platform),
+        new ClaudeBackend(platform, console: true),
         new ApiBackend(platform),
         new OpencodeBackend(platform),
         new CopilotBackend(platform),

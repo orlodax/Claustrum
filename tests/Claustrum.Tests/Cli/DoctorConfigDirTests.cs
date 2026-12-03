@@ -48,16 +48,19 @@ public sealed class DoctorConfigDirTests : IDisposable
     }
 
     [Fact]
-    public async Task BareDoctorPrintsTheLineOnceUnderClaudeAndForNoOtherBackendAsync()
+    public async Task BareDoctorPrintsTheLineOncePerClaudeBackendAndForNoOtherBackendAsync()
     {
         CliResult result = await RunAsync("/home/me/.claude-work", "backends", "doctor");
 
         Assert.Equal(ExitCodes.Ok, result.ExitCode);
-        Assert.Equal(1, result.Stdout.Split("config dir:").Length - 1);
+        Assert.Equal(2, result.Stdout.Split("config dir:").Length - 1);
         int claude = result.Stdout.IndexOf("claude:", StringComparison.Ordinal);
+        int console = result.Stdout.IndexOf("\nclaude-console:", StringComparison.Ordinal);
         int api = result.Stdout.IndexOf("\napi:", StringComparison.Ordinal);
-        int line = result.Stdout.IndexOf("config dir:", StringComparison.Ordinal);
-        Assert.True(claude >= 0 && claude < line && line < api, "the line sits inside the claude block, before api's");
+        int first = result.Stdout.IndexOf("config dir:", StringComparison.Ordinal);
+        int second = result.Stdout.IndexOf("config dir:", first + 1, StringComparison.Ordinal);
+        Assert.True(claude >= 0 && claude < first && first < console, "the first line sits inside the claude block");
+        Assert.True(console < second && second < api, "the second line sits inside the claude-console block, before api's");
     }
 
     [Theory]

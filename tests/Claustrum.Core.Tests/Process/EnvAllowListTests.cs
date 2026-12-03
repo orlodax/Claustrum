@@ -84,6 +84,31 @@ public sealed class EnvAllowListTests
         Assert.True(result.ContainsKey(name));
     }
 
+    // #159: unlike CLAUSTRUM_PARENT_JOB, the Console key is forwarded under its own name (it ends in _API_KEY, there is no CLAUSTRUM_ prefix rule): a role delegates
+    // by running `claustrum run` from its own shell, and that nested claude-console run needs it (NOTES.md "claude-console: the paying account is part of the model spec").
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheConsoleKeyIsForwardedUnderItsOwnName(bool passthroughAll)
+    {
+        FakePlatform platform = PlatformWithHostEnv();
+        platform.EnvironmentVariables["CLAUSTRUM_ANTHROPIC_API_KEY"] = "sk-ant-api03-bogus";
+
+        Dictionary<string, string> result = EnvAllowList.Build(platform, callerEnv: new Dictionary<string, string>(), passthroughAll);
+
+        Assert.Equal("sk-ant-api03-bogus", result["CLAUSTRUM_ANTHROPIC_API_KEY"]);
+    }
+
+    [Fact]
+    public void ACallerSuppliedConsoleKeyIsForwardedToo()
+    {
+        Dictionary<string, string> callerEnv = new() { ["CLAUSTRUM_ANTHROPIC_API_KEY"] = "sk-ant-api03-bogus" };
+
+        Dictionary<string, string> result = EnvAllowList.Build(PlatformWithHostEnv(), callerEnv, passthroughAll: false);
+
+        Assert.Equal("sk-ant-api03-bogus", result["CLAUSTRUM_ANTHROPIC_API_KEY"]);
+    }
+
     // A job tree is handed out by a coordinator, never forwarded by a member — a member enrolled in
     // its parent's tree by inheritance would reserve the tree's cap for its whole lifetime and leave
     // its own children $0 (EnvAllowList's own ⚠). passthroughAll drops this even though it drops

@@ -87,6 +87,7 @@ what you will use, **on the same OS as the Claustrum binary** (see step 5).
 | Backend | Install | Notes |
 |---|---|---|
 | `claude` | `npm i -g @anthropic-ai/claude-code` | Uses your Claude subscription login or `ANTHROPIC_API_KEY`. |
+| `claude-console` | the same `claude` install | The same Claude Code, billed to a Console API key (`CLAUSTRUM_ANTHROPIC_API_KEY`) instead of the subscription. |
 | `opencode` | `npm i -g opencode-ai` | The usual route to OpenRouter/DeepSeek models. |
 | `copilot` | `npm i -g @github/copilot` | Authenticates with your GitHub account. |
 | `cursor` | Cursor's own `cursor-agent` installer script | Beware: the `cursor-agent` **npm** package is an unrelated third-party tool, not Cursor's CLI (NOTES.md). On a Free plan only `--model auto` is accepted. |
@@ -107,6 +108,7 @@ environment through. Set what the backends you installed need:
 | Variable | Used by |
 |---|---|
 | `ANTHROPIC_API_KEY` | `claude`, `api` (a Claude Code login works instead for `claude`) |
+| `CLAUSTRUM_ANTHROPIC_API_KEY` | `claude-console`: a Console API key, required; passed to the child as `ANTHROPIC_API_KEY`; forwarded under its own name like any `*_API_KEY`, which Claude Code does not read |
 | `OPENROUTER_API_KEY` | `opencode`, `api` |
 | `DEEPSEEK_API_KEY` | `opencode`, when pointed straight at DeepSeek instead of through OpenRouter |
 | `CURSOR_API_KEY` | `cursor` (a `cursor-agent` login works instead) |

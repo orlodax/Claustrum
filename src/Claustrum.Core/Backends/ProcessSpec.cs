@@ -16,4 +16,7 @@ public sealed record ProcessSpec(
     string[] TempFiles,
     string? StdinText = null,
     string[]? McpServers = null,
-    string[]? Warnings = null);
+    string[]? Warnings = null,
+    // Names the child must not see even when the allow-list, passthrough-all or --env would give them
+    // (claude-console's token, base URL and cloud switches; claude's ANTHROPIC_API_KEY when it is the Console key): ProcessRunner drops them last.
+    string[]? RemoveEnv = null);
