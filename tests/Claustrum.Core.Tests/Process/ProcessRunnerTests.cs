@@ -96,6 +96,10 @@ public sealed class ProcessRunnerTests
     [Fact]
     public async Task OnUnixARemovedNameMatchesExactlyAndADifferentlyCasedOneSurvivesAsync()
     {
+        // A real Windows child cannot hold two names that differ only in case, so the twin cannot survive there (CI, 2026-12-03).
+        if (OperatingSystem.IsWindows())
+            Assert.Skip("a Windows process environment folds names that differ only in case.");
+
         string stdout = await DumpAsync(new EnvPlatform(ClaustrumOs.Linux, []), new Dictionary<string, string> { ["anthropic_auth_token"] = "lower-case-survives", ["ANTHROPIC_AUTH_TOKEN"] = "upper-case-goes" }, ["ANTHROPIC_AUTH_TOKEN"], passthroughAll: false);
 
         Assert.Contains("anthropic_auth_token=lower-case-survives", stdout, StringComparison.Ordinal);
