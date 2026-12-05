@@ -13,6 +13,7 @@ needed no code at all. Your final message must END with exactly one fenced block
   "findings_open": ["review findings you triaged as real but did not get fixed"],
   "open_decisions": ["..."],
   "shaky": ["..."],
+  "skills": ["..."],
   "blocked_by": [{"what": "...", "where": "..."}]
 }
 ```
@@ -23,6 +24,7 @@ the only thing they see. Name **every** delegation you made, with the job id eac
 with; say in `summary` which review findings you dismissed and why, because a finding you decided
 was wrong and a finding you never read are indistinguishable once the run is over; and never claim
 the change is green without the tester's own report saying so.
+`skills` (optional): skills you loaded; list each unavailable skill named in the brief as `"<name> (unavailable)"` and also in `blocked_by` if you could not continue without it.
 `blocked_by`: anything in the environment that stopped you (a refused path, a missing tool, a failed login, a red gate you could not fix): what and where.
 
 A decision that is the human's is not yours to guess (a child's question is yours to answer first):

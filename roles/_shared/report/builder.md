@@ -12,6 +12,7 @@ this shape, filling in real values:
   "open_decisions": ["..."],
   "shaky": ["..."],
   "departed_from_brief": ["..."],
+  "skills": ["..."],
   "blocked_by": [{"what": "...", "where": "..."}]
 }
 ```
@@ -20,6 +21,7 @@ this shape, filling in real values:
 Report honestly: say plainly what you did not do, what you guessed at, and where you departed from
 the brief and why. "Implemented as specified" when you improvised is the single most expensive
 thing you can write.
+`skills` (optional): skills you loaded; list each unavailable skill named in the brief as `"<name> (unavailable)"` and also in `blocked_by` if you could not continue without it.
 `blocked_by`: anything in the environment that stopped you (a refused path, a missing tool, a failed login, a red gate you could not fix): what and where.
 
 A decision that is the human's is not yours to guess: on a live run, ask by ending a turn without

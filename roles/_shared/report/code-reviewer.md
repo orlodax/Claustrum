@@ -18,6 +18,7 @@ this shape, filling in real values:
     }
   ],
   "would_change_if_broader": ["..."],
+  "skills": ["..."],
   "blocked_by": [{"what": "...", "where": "..."}]
 }
 ```
@@ -26,4 +27,5 @@ this shape, filling in real values:
 Rank findings most-severe first; an empty `findings` list is a legitimate outcome for a clean
 change. Mark each finding CONFIRMED only when you traced the path and it definitely breaks;
 otherwise PLAUSIBLE.
+`skills` (optional): skills you loaded; list each unavailable skill named in the brief as `"<name> (unavailable)"` and also in `blocked_by` if you could not continue without it.
 `blocked_by`: anything in the environment that stopped you (a refused path, a missing tool, a failed login, a red gate you could not fix): what and where.

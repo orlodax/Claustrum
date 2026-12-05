@@ -62,6 +62,21 @@ public sealed class ClaudeSyncWithoutToolsTests : IDisposable
         Assert.Equal(["Agent", "Edit", "Write", "Bash"], ToolList(file, "disallowedTools"));
     }
 
+    [Theory]
+    [InlineData("readonly")]
+    [InlineData("shell")]
+    [InlineData("edit")]
+    [InlineData("edit+shell")]
+    public void WithoutToolsSkillLeavesToolsAndJoinsDisallowedTools(string permission)
+    {
+        WriteLocalRoleJson("tester", /*lang=json,strict*/ $$"""{"permission":"{{permission}}","withoutTools":["Skill"]}""");
+
+        string file = SyncAndRead("tester");
+
+        Assert.DoesNotContain("Skill", ToolList(file, "tools"));
+        Assert.Contains("Skill", ToolList(file, "disallowedTools"));
+    }
+
     [Fact]
     public void AToolBothGrantedAndWithheldIsDeniedOnly()
     {
