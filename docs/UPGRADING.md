@@ -1,6 +1,6 @@
 # Upgrading Claustrum
 
-## 0.6.x → Unreleased
+## 0.6.x → 0.7.0
 
 - **Roles now follow skill instructions in briefs (#165).** Name a skill in your brief to have the role load it
   before starting. When none is named, roles choose only skills that fit the task. Reports carry a `skills`
