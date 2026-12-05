@@ -24,7 +24,7 @@ public sealed class HarnessAgentDelegationTests : IDisposable
     public void InstalledRoleTextChangesButTheRoleMetadataAndCastStillApply(string backend, string harness, string tier)
     {
         WriteConfig("harness");
-        string directory = harness == "claude" ? ".claude/agents" : ".opencode/agents";
+        string directory = Path.Combine(harness == "claude" ? ".claude" : ".opencode", "agents");
         string agent = Write(Path.Combine(directory, "builder.md"), $"---\nname: builder\nmodel: ignore-this-model\n---\n{Body}\n");
         Write(Path.Combine(directory, $"builder-{tier}.md"), $"---\nname: builder-{tier}\n---\nTier stub.");
         Write(Path.Combine(".claustrum", "roles", "builder", "role.json"), /*lang=json,strict*/
