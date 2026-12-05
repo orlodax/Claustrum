@@ -332,11 +332,16 @@ public static class BackendsCommands
 
     private static void PrintMergedConfig(Config config)
     {
+        if (config.Merged.RoleSource is { } roleSource)
+            PrintLine(config, "role_source", roleSource);
+
         foreach (KeyValuePair<string, string> entry in config.Merged.Models ?? [])
             PrintLine(config, $"models.{entry.Key}", entry.Value);
 
         foreach ((string roleName, RoleSettings settings) in config.Merged.Roles ?? [])
         {
+            if (settings.Source is not null)
+                PrintLine(config, $"roles.{roleName}.source", settings.Source);
             if (settings.Model is not null)
                 PrintLine(config, $"roles.{roleName}.model", settings.Model);
             if (settings.Effort is not null)

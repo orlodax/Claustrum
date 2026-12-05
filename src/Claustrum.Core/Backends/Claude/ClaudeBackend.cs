@@ -95,6 +95,8 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
             args.AddRange(["--input-format", "stream-json", "--replay-user-messages"]);
 
         args.AddRange(["--model", run.Role.Model]);
+        if (run.Role.AgentName is { } agentName)
+            args.AddRange(["--agent", agentName]);
 
         // An inline --settings env block beats a repo's own `.claude/settings.json` one (measured 2026-12-02, 2.1.334), which could otherwise send the key to another host.
         if (console)
@@ -110,7 +112,7 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
             args.AddRange(["--mcp-config", mcp.ConfigPath]);
 
         (string[] approved, string? approvalWarning) = run.Role.Permission.Level == PermissionLevel.Shell ? ApprovedMcpServers(run, mcp) : ([], null);
-        args.AddRange(PermissionArgs(run.Role.Permission, approved));
+        args.AddRange(PermissionArgs(run.Role.Permission, approved, run.Role.AgentName is not null));
         args.AddRange(ReadDirArgs(run.ReadDirs, run.Role.Permission.Level));
 
         // Spawned by `coordinate` (§D3): a native subagent would run outside the cast and outside
@@ -246,9 +248,9 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
         return Task.FromResult<PostRunResult?>(result);
     }
 
-    private static List<string> PermissionArgs(PermissionPolicy permission, string[] mcpServers) => permission.Level switch
+    private static List<string> PermissionArgs(PermissionPolicy permission, string[] mcpServers, bool installedAgent) => permission.Level switch
     {
-        PermissionLevel.ReadOnly => ReadOnlyArgs(permission.Deny),
+        PermissionLevel.ReadOnly => ReadOnlyArgs(permission.Deny, installedAgent),
         PermissionLevel.Shell => ShellArgs(permission.Deny, mcpServers),
         // No deny patterns: they are all `Bash(...)`, and this level withholds Bash outright.
         PermissionLevel.Edit => ["--permission-mode", "acceptEdits", "--permission-prompts", "none", "--disallowedTools", "Bash"],
@@ -258,9 +260,12 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
     };
 
     // Deny applies here too (#54): the role's own list holds on top of readOnlyTools.
-    private static List<string> ReadOnlyArgs(string[] deny)
+    private static List<string> ReadOnlyArgs(string[] deny, bool installedAgent)
     {
-        List<string> args = ["--permission-mode", "plan", "--permission-prompts", "none", "--allowedTools", readOnlyTools];
+        // Under plan, the installed agent's model beats --model (Claude Code 2.1.337, 2026-12-05, #166).
+        List<string> args = ["--permission-mode", installedAgent ? "dontAsk" : "plan", "--permission-prompts", "none", "--allowedTools", readOnlyTools];
+        if (installedAgent)
+            args.AddRange(["--disallowedTools", "Edit,Write,NotebookEdit"]);
         if (deny.Length > 0)
             args.AddRange(["--disallowedTools", BashDenyRules(deny)]);
         return args;

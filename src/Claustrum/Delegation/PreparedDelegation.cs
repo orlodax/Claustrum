@@ -19,6 +19,9 @@ public sealed record PreparedDelegation(
     PermissionPolicy? Permission,
     ProjectAccess? Access = null)
 {
+    internal Config? HarnessSourceConfig { get; init; }
+    internal string? CallerSourceWarning { get; init; }
+
     /// <summary>
     /// This delegation bound to the job that will run it: every <see cref="DelegateRequest.JobIdToken"/>
     /// in the system prompt (`coordinate`'s `## Coordination` appendix) and in the request env (the

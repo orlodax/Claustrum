@@ -547,6 +547,7 @@ One JSON document, `schema_version: "1"`, snake_case, additive changes only:
 | `commit` | runner, git | isolated runs: the branch tip after the run when the run moved it — the runner's commit of what was left uncommitted, or the role's own; `null` when nothing changed, or when the commit failed (then `warnings[]` says the work was left uncommitted, and on which branch), or was skipped because the worktree's path was no longer the job's worktree on its branch |
 | `cost_usd`, `usage` | backend | `null` for copilot and cursor, which report neither; codex reports `usage` with a `null` `cost_usd` |
 | `auth_source` | backend | `claude` and `claude-console` only: which credential Claude Code said it used, from its init line's `apiKeySource` (`ANTHROPIC_API_KEY`, `none` for the subscription login, `apiKeyHelper`, ...); `null` for every other backend and when the stream never reached its init line. On `claude-console` any value but `ANTHROPIC_API_KEY` adds a `warnings[]` entry: the run did not use the Console key |
+| `role_source` | render | `library` for the embedded role, `local` for a `.claustrum/roles` override, or `harness:<path>` for an installed agent. Older receipts may omit it |
 | `session_id` | backend | for `--resume` |
 | `exit_code`, `duration_seconds`, `log_path` | runner | `log_path` is the job's `stdout.log` |
 | `warnings[]` | runner | e.g. several report fences, last one won; work left uncommitted on an isolated run's branch |
@@ -625,7 +626,7 @@ Layers, later wins per key, `deny` lists concatenate:
 1. built-in defaults;
 2. `~/.config/claustrum/config.json` (Windows `%APPDATA%\claustrum\config.json`);
 3. `<git root>/claustrum.json`;
-4. `CLAUSTRUM_BUDGET_USD`, `CLAUSTRUM_TIMEOUT_SECONDS`, `CLAUSTRUM_ENV_PASSTHROUGH`;
+4. `CLAUSTRUM_BUDGET_USD`, `CLAUSTRUM_TIMEOUT_SECONDS`, `CLAUSTRUM_ENV_PASSTHROUGH`, `CLAUSTRUM_ROLE_SOURCE`;
 5. flags.
 
 ```json
@@ -642,6 +643,40 @@ Layers, later wins per key, `deny` lists concatenate:
 
 `sync` reads the same layers (§12): `models` aliases, and `roles.<name>.model|effort|deny`, decide the synced
 agent files. `sync --global` reads only the user file, never the repo's `claustrum.json`.
+
+**Installed harness agents.** `role_source` defaults to `"claustrum"`. Set it to `"harness"` to run a
+team's installed agent instead of rendering the role's `ROLE.md` and house rules. The per-role setting
+`roles.<name>.source` accepts the same two values and takes precedence over the top-level setting,
+including `CLAUSTRUM_ROLE_SOURCE`. `backends doctor` shows the merged settings and their origins.
+
+- **`claude` and `claude-console`:** search `.claude/agents/**/*.md` from the run's cwd up to the
+  git root, nearest first, then `$CLAUDE_CONFIG_DIR/agents` or `~/.claude/agents`. Match the YAML
+  frontmatter `name`, not the filename.
+- **`opencode` and `acp-opencode`:** search `.opencode/agent/<role>.md` and `.opencode/agents/<role>.md`
+  in that same order of directories, then `agent/` and `agents/` under `$OPENCODE_CONFIG_DIR`,
+  `$XDG_CONFIG_HOME/opencode`, or `~/.config/opencode` (in that order of preference). A file with a
+  different frontmatter `name` is skipped. Agents defined inline in `opencode.json` are not searched.
+
+Without a git root the project search uses only the cwd. Home defaults use the run's `HOME`
+(`USERPROFILE` on Windows) when supplied. The project path fence excludes links outside the git root
+(or cwd without a repo); user-level directories are not fenced. A fenced-out project Claude candidate
+or agent directory triggers fallback: Claustrum cannot check whether it would shadow another agent.
+For opencode, fenced-out project candidates are skipped. Unreadable Claude candidates are skipped if
+their names could not be checked, and noted in the fallback reason if no agent is usable. If the name
+matched before reading failed, lookup stops. Tiers use the base agent name. `roles show <role>`
+previews lookup for the current directory. If the config cannot load, it still shows the role and
+explains why it cannot preview the agent source.
+
+An installed agent brings more than its text: Claude's other frontmatter fields (such as `tools`,
+hooks, `effort`, `mcpServers`, and skills) and opencode's merged fields apply as each harness defines
+them. Claustrum still passes `--model`, permission flags, deny rules, and `--effort` as usual and adds
+its report contract. Whether `--effort` takes precedence over frontmatter `effort` was not measured.
+
+Isolated jobs look for agents in their own checkout, starting at the equivalent of the caller's cwd
+when that directory exists inside the worktree, otherwise at its root. If no eligible agent is found,
+the job uses the usual render and the receipt warning names the worktree. A file marked as generated
+by `claustrum sync` or a harness without installed-agent support also triggers fallback. `sync` output
+is unchanged.
 
 `defaults.budget_usd` is the per-run cap when there is no `--budget` and no active cast (§10). `null` turns that
 default off, and an absent key leaves the earlier layer's value, so a `null` in your user config holds until a repo's

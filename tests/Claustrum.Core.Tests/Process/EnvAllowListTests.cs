@@ -73,6 +73,7 @@ public sealed class EnvAllowListTests
     [InlineData("ANTHROPIC_API_KEY")]
     [InlineData("OPENROUTER_BASE_URL")]
     [InlineData("GH_TOKEN")]
+    [InlineData("CLAUSTRUM_ROLE_SOURCE")]
     [InlineData("MY_CUSTOM_API_KEY")]
     public void KnownPrefixesSuffixesAndExactNamesAreAllowed(string name)
     {

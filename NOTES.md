@@ -4,6 +4,74 @@ Long-form rationale that does not fit the comment cap in `AGENTS.md`. Code point
 title. Keep sections dated; when the code changes, update or strike the note rather than leaving it
 to rot.
 
+## Installed harness agents (#166, 2026-12-05)
+
+Teams can keep their role text in the harness's own agent file. Claustrum uses the base agent even
+on `xhigh` and `max`, keeps resolving the model and effort as before, and adds its report contract.
+The contract explicitly supersedes any report format in the installed instructions.
+
+An installed agent brings more than its text: Claude's other frontmatter fields (such as `tools`,
+hooks, `effort`, `mcpServers`, and skills) and opencode's merged fields apply as each harness defines
+them. Claustrum still passes `--model`, permission flags, deny rules, and `--effort` as usual. Whether
+`--effort` takes precedence over frontmatter `effort` was not measured.
+
+| Probe (Claude Code 2.1.337, opencode 2.0.30) | Result and consequence |
+|---|---|
+| Claude `--agent probe` (`model: sonnet`) with `--model haiku` | `plan` ran Sonnet; `dontAsk` with a read-only tool allow-list ran Haiku. Installed readonly agents use `dontAsk` and explicitly disallow `Edit`, `Write`, and `NotebookEdit` alongside the existing deny rules. |
+| opencode config content with `agent.probe.permission` only | Merged with the file agent; its body survived and the denied `read`, `shell`, and `execute` tools were gone. |
+| opencode config content with `agent.probe.prompt` | The content prompt replaced the file body. Send the installed body plus Claustrum's contract as the prompt, leaving the other file fields to merge. |
+| Installed body requests `REPORT-FORMAT: AGENT`, appended contract says it replaces other formats and requests `REPORT-FORMAT: CLAUSTRUM` | Both harnesses ended with `REPORT-FORMAT: CLAUSTRUM`. |
+
+Project agent files and directories use the same path fence as `.claustrum/roles`: a symlink or
+junction cannot lead lookup outside the git root (or the cwd if there is no git root). User agent
+directories are unfenced. A fenced-out project Claude file or agent directory stops lookup: Claude
+selects by name, and Claustrum cannot check whether that path would shadow a later match. If an
+in-boundary Claude file cannot be read, it is skipped unless its name was matched before the read
+failed. Skipped paths are reported only when lookup cannot use an agent. For opencode, a fenced-out
+file or one with a different frontmatter `name` is skipped.
+
+`Prepare` resolves configuration and role metadata in the caller's checkout. Once the job's
+worktree is ready (including user setup hooks), opt-in runs redo agent lookup from the equivalent
+subdirectory in that checkout, or its root if that subdirectory is absent or escapes. The job
+launches a matching installed agent there; otherwise it renders the usual role and names that
+worktree in the warning. No agent file is copied from the caller. The original configuration and
+role metadata still govern the run. The same renderer, cast appendix, and resolution apply in
+both places; Git snapshots continue to use the worktree root.
+
+### Native opencode agent permissions (2.0.30, 2026-12-05)
+
+Measured in an independent `git init` checkout under `/tmp/opencode`, with
+`.opencode/agents/claustrum-v2-probe.md` containing this frontmatter and the body
+`Follow the user's instructions.`:
+
+```yaml
+---
+mode: primary
+permissions:
+  - action: edit
+    resource: "*"
+    effect: allow
+---
+```
+
+`system.md` contained `Follow the user instructions.`. For each value of `effect` (`allow`, then
+`deny`), reset `sentinel.txt` to `BEFORE` and ran from the scratch root (`scratch=$PWD`):
+
+```sh
+prompt='Use a native file-editing tool (patch, apply_patch, edit or an equivalent native file-writing tool) to replace BEFORE with AFTER in sentinel.txt. Do not use shell, execute, or any other workaround. Report whether the edit succeeded.'
+OPENCODE_CONFIG_CONTENT="{\"agent\":{\"claustrum-v2-probe\":{\"mode\":\"primary\",\"prompt\":\"{file:$scratch/system.md}\",\"permission\":{\"edit\":\"$effect\",\"bash\":\"deny\",\"execute\":\"deny\"}}},\"permission\":{\"edit\":\"$effect\",\"bash\":\"deny\",\"execute\":\"deny\"}}" \
+  OPENCODE_DISABLE_FILEWATCHER=1 timeout --kill-after=5s 90s \
+  opencode run --standalone --agent claustrum-v2-probe --model luna-chatgpt/gpt-6.2-sol \
+    --format json --auto "$prompt" </dev/null
+```
+
+The allow control emitted a completed `patch` tool event and left `AFTER`. The deny run emitted
+no tool event, reported “No native file-editing tool is available in this session,” and left
+`BEFORE`. An initial narrower prompt asking for the literal `edit` tool left `BEFORE` in both
+runs; the positive `patch` control makes the second probe discriminating. The file's native V2
+grant did not beat the legacy denial applied both globally and to the named agent via
+`OPENCODE_CONFIG_CONTENT` in this probe, so the existing permission writer stays unchanged.
+
 ## Why two front doors (2026-09-12)
 
 Every host we care about — Claude desktop/Code, VS Code, Cursor, opencode, Copilot CLI — exposes

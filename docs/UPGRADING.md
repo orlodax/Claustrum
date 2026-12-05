@@ -8,6 +8,12 @@
   skill names to the stage that needs them. Synced Claude agents now get the `Skill` tool. Rerun
   `claustrum sync --only claude,opencode` (replace the example list with the harnesses you previously synced),
   using a separate run with `--global` for any harnesses you synced globally.
+- **Run an installed agent in place of Claustrum's role text (#166).** Opt in with `role_source: "harness"`,
+  `CLAUSTRUM_ROLE_SOURCE=harness`, or `roles.<name>.source: "harness"`. Runs on `claude`,
+  `claude-console`, `opencode`, and `acp-opencode` look for an agent of the base role's name.
+  Isolated runs search their own worktree. Missing agents, `sync`-generated agents, and unsupported
+  harnesses use the existing render with a warning. Omitting the setting keeps the existing render. `roles show`
+  previews lookup; run receipts add `role_source` (`library`, `local`, or `harness:<path>`).
 
 ## 0.5.x → 0.6.0
 

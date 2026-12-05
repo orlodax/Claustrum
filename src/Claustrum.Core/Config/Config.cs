@@ -109,6 +109,8 @@ public sealed class Config
         return new Config { Merged = merged, Origins = origins, UserConfigPath = userPath, UserModelAliases = userModelAliases, RepoModelAliases = repoModelAliases, RepoUserMcpIgnored = new HashSet<string>(repoUserMcpIgnored), RepoMcpServersIgnored = new HashSet<string>(repoMcpServersIgnored), RepoUserOnlyIgnored = repoUserOnlyIgnored, RepoConfigPath = repoPath, RepoPath = repoCandidate };
     }
 
+    public string RoleSourceFor(string role) => Merged.Roles?.GetValueOrDefault(role)?.Source ?? Merged.RoleSource ?? "claustrum";
+
     // Model class -> alias -> "[backend:]model-id" (docs/PLAN.md A7); role.json's Permission
     // string form composes with the config-layer and flag string forms via PermissionLevelParser.
     public ResolvedRole Resolve(RenderedRole role, ConfigOverrides overrides)
@@ -141,7 +143,7 @@ public sealed class Config
             warnings = [.. warnings ?? [], $"{RepoConfigPath}: {string.Join(" and ", RepoUserOnlyIgnored)} ignored: the directories a job may read outside its tree and the hook run on its worktree come from the user config ({UserConfigPath}) only, never from a repo"];
 
         return new ResolvedRole(role.Name, role.SystemBody, backend, modelId, effort, new PermissionPolicy(level, deny), role.Blind, role.ReportSchema is { Length: > 0 }, warnings, roleSettings?.UserMcp ?? role.UserMcp,
-            McpServers: [.. (role.McpServers ?? []).Union(roleSettings?.McpServers ?? [], StringComparer.Ordinal)]);
+            McpServers: [.. (role.McpServers ?? []).Union(roleSettings?.McpServers ?? [], StringComparer.Ordinal)], AgentName: role.AgentName, RoleSource: role.RoleSource);
     }
 
     // #127: `user_mcp` attaches the operator's personal connectors to a headless run, which a repo's file must not decide: a cloned
@@ -315,7 +317,8 @@ public sealed class Config
         Roles: [],
         Backends: [],
         Defaults: new DefaultsSettings(TimeoutSeconds: 1800, BudgetUsd: new DefaultBudget(5m), EnvPassthrough: "allowlist"),
-        Jobs: new JobsSettings(KeepLast: 200));
+        Jobs: new JobsSettings(KeepLast: 200),
+        RoleSource: "claustrum");
 
     private static ConfigDocument TrackDefaults(ConfigDocument doc, ConfigLayer layer, Dictionary<string, ConfigLayer> origins)
     {
@@ -329,6 +332,7 @@ public sealed class Config
             origins["defaults.env_passthrough"] = layer;
         if (doc.Jobs?.KeepLast is not null)
             origins["jobs.keep_last"] = layer;
+        TrackRoleSource(doc.RoleSource, "role_source", layer, origins);
 
         return doc;
     }
@@ -355,10 +359,11 @@ public sealed class Config
             origins["read_dirs"] = layer;
         foreach (KeyValuePair<string, ProjectSettings> project in overlay.Projects ?? [])
             origins[$"projects.{project.Key}"] = layer;
+        TrackRoleSource(overlay.RoleSource, "role_source", layer, origins);
 
         return new ConfigDocument(
             models, roles, backends, MergeDefaults(baseDoc.Defaults, overlay.Defaults, layer, origins), MergeJobs(baseDoc.Jobs, overlay.Jobs, layer, origins),
-            overlay.ReadDirs ?? baseDoc.ReadDirs, overlay.Projects ?? baseDoc.Projects);
+            overlay.ReadDirs ?? baseDoc.ReadDirs, overlay.Projects ?? baseDoc.Projects, overlay.RoleSource ?? baseDoc.RoleSource);
     }
 
     private static RoleSettings MergeRole(RoleSettings? existing, RoleSettings incoming, string name, ConfigLayer layer, Dictionary<string, ConfigLayer> origins)
@@ -373,6 +378,7 @@ public sealed class Config
             origins[$"roles.{name}.user_mcp"] = layer;
         if (incoming.McpServers is not null)
             origins[$"roles.{name}.mcp_servers"] = layer;
+        TrackRoleSource(incoming.Source, $"roles.{name}.source", layer, origins);
 
         string[]? deny = existing?.Deny;
         if (incoming.Deny is { Length: > 0 })
@@ -383,7 +389,19 @@ public sealed class Config
 
         return new RoleSettings(
             incoming.Model ?? existing?.Model, incoming.Effort ?? existing?.Effort, incoming.Permission ?? existing?.Permission, deny, incoming.UserMcp ?? existing?.UserMcp,
-            incoming.McpServers ?? existing?.McpServers);
+            incoming.McpServers ?? existing?.McpServers, incoming.Source ?? existing?.Source);
+    }
+
+    private static void TrackRoleSource(string? source, string key, ConfigLayer layer, Dictionary<string, ConfigLayer> origins)
+    {
+        if (source is null)
+            return;
+        if (source is not ("claustrum" or "harness"))
+        {
+            string setting = layer == ConfigLayer.Env ? "CLAUSTRUM_ROLE_SOURCE" : key;
+            throw new ConfigException($"{layer} layer: unknown {setting} '{source}'; expected 'claustrum' or 'harness'");
+        }
+        origins[key] = layer;
     }
 
     private static BackendConfig MergeBackend(BackendConfig? existing, BackendConfig incoming, string name, ConfigLayer layer, Dictionary<string, ConfigLayer> origins)
@@ -458,10 +476,11 @@ public sealed class Config
         int? timeoutSeconds = ParseInt(platform.GetEnvironmentVariable("CLAUSTRUM_TIMEOUT_SECONDS"));
         DefaultBudget? budgetUsd = ParseBudget(platform.GetEnvironmentVariable("CLAUSTRUM_BUDGET_USD"));
         string? envPassthrough = platform.GetEnvironmentVariable("CLAUSTRUM_ENV_PASSTHROUGH");
+        string? roleSource = platform.GetEnvironmentVariable("CLAUSTRUM_ROLE_SOURCE");
 
-        return timeoutSeconds is null && budgetUsd is null && envPassthrough is null
+        return timeoutSeconds is null && budgetUsd is null && envPassthrough is null && roleSource is null
             ? null
-            : new ConfigDocument(null, null, null, new DefaultsSettings(timeoutSeconds, budgetUsd, envPassthrough), null);
+            : new ConfigDocument(null, null, null, new DefaultsSettings(timeoutSeconds, budgetUsd, envPassthrough), null, RoleSource: roleSource);
     }
 
     private static int? ParseInt(string? value) =>

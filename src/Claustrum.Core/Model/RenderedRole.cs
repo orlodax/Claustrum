@@ -19,4 +19,6 @@ public sealed record RenderedRole(
     string[]? Warnings = null,
     bool UserMcp = false,
     string[]? McpServers = null,
-    Dictionary<string, string>? PermissionByBackend = null);
+    Dictionary<string, string>? PermissionByBackend = null,
+    string? AgentName = null,
+    string RoleSource = "library");

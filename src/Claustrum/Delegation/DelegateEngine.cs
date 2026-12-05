@@ -66,22 +66,14 @@ public static class DelegateEngine
         RequireSupportedHarness(request.Role, backendName, request.Cwd);
 
         string harness = HarnessOf(backendName);
-        RenderedRole rendered = AppServices.RoleRenderer.Render(request.Role, request.Tier, harness, request.Cwd);
-
-        // Call-site data appended after the renderer, never a template token: `coordinate` puts the
-        // whole cast here (NOTES.md "A cast is call-site data, not a Core concept"), and it lands in
-        // the job's system.md for free because Runner writes what Config.Resolve produced.
-        if (request.SystemAppendix?.Trim() is { Length: > 0 } appendix)
-            rendered = rendered with { SystemBody = InsertAppendix(rendered.SystemBody, appendix) };
-
-        ResolvedRole resolved = config.Resolve(rendered, request.Overrides);
+        (ResolvedRole resolved, string modelClass, string? sourceWarning) = ResolveRole(config, request, harness, request.Cwd);
         if (pinWarning is not null)
             request = request with { PreRunWarnings = [.. request.PreRunWarnings ?? [], pinWarning] };
 
         // #122 item 2, F9: warn whenever the role's final model — after flags, the cast, `roles` config and the
         // tier's class — came through a built-in default, unless a cast warning already said so for this role.
         // Keyed on that warning, not on a cast being active: a cast naming no model for the role warns nothing itself.
-        string modelSpec = request.Overrides.Model ?? config.Merged.Roles?.GetValueOrDefault(request.Role)?.Model ?? rendered.ModelClass;
+        string modelSpec = request.Overrides.Model ?? config.Merged.Roles?.GetValueOrDefault(request.Role)?.Model ?? modelClass;
         ModelResolution finalResolution = config.Describe(modelSpec);
         bool castWarned = request.CastName is { } castName
             && (request.PreRunWarnings ?? []).Any(warning => warning.StartsWith(CastModelLines.WarningPrefix(castName, request.Role), StringComparison.Ordinal));
@@ -119,7 +111,10 @@ public static class DelegateEngine
         (string[] backendWarnings, EnvironmentIssue[] backendIssues) = AppServices.Backends.TryGet(resolved.Backend, out IBackend? target)
             ? access.ForBackend(target, resolved.Permission.Level)
             : ([], []);
-        string[] preRunWarnings = [.. request.PreRunWarnings ?? [], .. access.Warnings, .. backendWarnings];
+        // Only a warning from the checkout that runs the job should reach stderr or the receipt.
+        bool deferSourceWarning = RequestsWorktree(request);
+        string[] sourceWarnings = deferSourceWarning || sourceWarning is null ? [] : [sourceWarning];
+        string[] preRunWarnings = [.. request.PreRunWarnings ?? [], .. sourceWarnings, .. access.Warnings, .. backendWarnings];
         EnvironmentIssue[] preRunIssues = [.. access.Issues, .. backendIssues];
 
         BackendConfig? backendConfig = null;
@@ -139,8 +134,45 @@ public static class DelegateEngine
             ReadDirs: NullIfEmpty(access.ReadDirsFor(access.TopLevel ?? request.Cwd, WithGitCommonDir(resolved))),
             PreRunIssues: preRunIssues.Length > 0 ? preRunIssues : null);
 
-        return new PreparedDelegation(request, resolved, options, budgetUsd, timeoutSeconds, requestPermission, access);
+        return new PreparedDelegation(request, resolved, options, budgetUsd, timeoutSeconds, requestPermission, access)
+        {
+            HarnessSourceConfig = config.RoleSourceFor(request.Role) == "harness" ? config : null,
+            CallerSourceWarning = deferSourceWarning ? sourceWarning : null,
+        };
     }
+
+    private static (ResolvedRole Role, string ModelClass, string? Warning) ResolveRole(
+        Config config, DelegateRequest request, string harness, string agentCwd, string? worktreePath = null)
+    {
+        (RenderedRole rendered, string? warning) = RenderForRun(config, request, harness, agentCwd, worktreePath);
+
+        // Call-site data appended after rendering, never a template token (NOTES.md "A cast is call-site data, not a Core concept").
+        if (request.SystemAppendix?.Trim() is { Length: > 0 } appendix)
+        {
+            string body = rendered.AgentName is null ? InsertAppendix(rendered.SystemBody, appendix) : $"{rendered.SystemBody}\n\n{appendix}";
+            rendered = rendered with { SystemBody = body };
+        }
+
+        return (config.Resolve(rendered, request.Overrides), rendered.ModelClass, warning);
+    }
+
+    private static (RenderedRole Role, string? Warning) RenderForRun(
+        Config config, DelegateRequest request, string harness, string agentCwd, string? worktreePath)
+    {
+        string? warning = null;
+        if (config.RoleSourceFor(request.Role) == "harness")
+        {
+            HarnessAgentLookup lookup = new HarnessAgentLocator(AppServices.Platform).Find(request.Role, harness, agentCwd, request.Env);
+            if (lookup.Agent is { } agent)
+                return (AppServices.RoleRenderer.RenderHarnessAgent(request.Role, request.Tier, harness, request.Cwd, agent), null);
+
+            string location = worktreePath is null ? "" : $" in worktree '{worktreePath}'";
+            warning = $"role '{request.Role}': {harness} agent unavailable{location} ({lookup.Reason}); falling back to the Claustrum render";
+        }
+        return (AppServices.RoleRenderer.Render(request.Role, request.Tier, harness, request.Cwd), warning);
+    }
+
+    private static bool RequestsWorktree(DelegateRequest request) => request.Isolate || request.Branch is not null || request.MaxParallel > 1;
 
     // What today's configuration would run the role as, said when it is not what the continued job ran as. `request` is still the
     // unpinned one, so the resolution here is exactly what a plain run would have got.
@@ -151,7 +183,8 @@ public static class DelegateEngine
         {
             string tierModelClass = AppServices.RoleRenderer.TierModelClass(request.Role, request.Tier, request.Cwd);
             string harness = HarnessOf(config.ResolveBackend(request.Role, tierModelClass, request.Overrides));
-            ResolvedRole today = config.Resolve(AppServices.RoleRenderer.Render(request.Role, request.Tier, harness, request.Cwd), request.Overrides);
+            (RenderedRole rendered, _) = RenderForRun(config, request, harness, request.Cwd, worktreePath: null);
+            ResolvedRole today = config.Resolve(rendered, request.Overrides);
             string now = Describe(today.Backend, today.Model, pin.Permission is null ? null : PermissionLevelParser.ToConfigString(today.Permission.Level));
             return now == was ? null : $"job {request.ParentJobId} ran as {was}; today's configuration would run it as {now} — the continuation stays on {was}, the one its session belongs to";
         }
@@ -288,12 +321,15 @@ public static class DelegateEngine
 
         // #74 H7: with no repository there is no HEAD to cut a worktree from, and AddAsync failed after the
         // mint. `--branch` names a branch, so it stays on the isolated path and is refused there as before.
-        bool isolated = request.Isolate || request.Branch is not null || request.MaxParallel is not 1;
+        bool isolated = RequestsWorktree(request);
         PreparedDelegation run = prepared;
         if (isolated && request.Branch is null && GitRootLocator.Find(request.Cwd, AppServices.Platform) is null)
         {
             string inPlace = $"no git repository at {request.Cwd}: ran in place, no worktree, no commit";
-            run = prepared with { Options = prepared.Options with { PreRunWarnings = [.. prepared.Options.PreRunWarnings ?? [], inPlace] } };
+            string[] warnings = prepared.CallerSourceWarning is { } warning
+                ? [.. prepared.Options.PreRunWarnings ?? [], warning, inPlace]
+                : [.. prepared.Options.PreRunWarnings ?? [], inPlace];
+            run = prepared with { Options = prepared.Options with { PreRunWarnings = warnings } };
             isolated = false;
         }
 
@@ -350,8 +386,7 @@ public static class DelegateEngine
     // numeric max_parallel, however many separate `claustrum run` processes a spawned architect fans
     // out — and with --branch behind that branch's lock too (R1). `coordinate`'s architect takes no
     // slot, and is admitted only when `coordinate` itself runs inside a tree. Prepare's config/tier/
-    // harness resolution still read request.Cwd — only the backend's own working directory moves
-    // (and, for api, the rule files it inlines: WithRulesFrom).
+    // harness still read request.Cwd; installed agents and API house rules come from the job checkout.
     private static async Task<RunResult> RunIsolatedAsync(PreparedDelegation prepared, JobPaths job, CancellationToken cancellationToken)
     {
         PreparedDelegation bound = prepared.ForJob(job.Id);
@@ -479,20 +514,34 @@ public static class DelegateEngine
             if (request.WorktreeCastCopy is { } castToCopy && !CastStore.Exists(worktree.Path, castToCopy.Name))
                 CastStore.Save(worktree.Path, castToCopy);
 
-            // #55: an api run's inlined AGENTS.md/CLAUDE.md are the branch's, fenced at the worktree, which must be
-            // exactly the job's directory under the main checkout (a link planted at or above it inlines nothing).
-            role = AppServices.RoleRenderer.WithRulesFrom(role, worktree.Path, new RulesAnchor(request.Cwd, job.Id));
-            RunRequest isolatedRunRequest = BuildRunRequest(bound, worktree.Path);
+            // #55: API rule files come from the branch, fenced at the job's actual worktree.
+            RulesAnchor anchor = new(request.Cwd, job.Id);
+            if (bound.HarnessSourceConfig is null)
+                role = AppServices.RoleRenderer.WithRulesFrom(role, worktree.Path, anchor);
 
             // #146: after the worktree exists and before the role starts, inside this try, so a cancel in a hook is a `cancelled`
             // receipt with the worktree undone. #144: the worktree's own read dirs, which hold the main checkout's git common dir.
             (string[] hookWarnings, EnvironmentIssue[] hookIssues) = bound.Access is { WorktreeHooks.Length: > 0 } hooked
                 ? await WorktreeHook.RunAsync(hooked.WorktreeHooks, worktree.Path, AppServices.Platform, isolatedOptions.EnvPassthroughAll, cancellationToken)
                 : ([], []);
+            string runCwd = worktree.Path;
+            string? sourceWarning = null;
+            if (bound.HarnessSourceConfig is { } config)
+            {
+                string agentCwd = WorktreeAgentCwd(request.Cwd, worktree.Path);
+                (ResolvedRole resolved, _, sourceWarning) = ResolveRole(config, request, HarnessOf(role.Backend), agentCwd, worktree.Path);
+                PreparedDelegation rerendered = bound with { Role = resolved };
+                role = AppServices.RoleRenderer.WithRulesFrom(IsolatedRole(rerendered.ForJob(job.Id).Role), worktree.Path, anchor);
+                if (role.AgentName is not null)
+                    runCwd = agentCwd;
+            }
+
+            RunRequest isolatedRunRequest = BuildRunRequest(bound, runCwd);
+            string[] sourceWarnings = sourceWarning is null ? [] : [sourceWarning];
             RunOptions worktreeOptions = isolatedOptions with
             {
                 Worktree = worktree,
-                PreRunWarnings = NullIfEmpty([.. WithFreeWarning(isolatedOptions.PreRunWarnings, worktree) ?? [], .. hookWarnings]),
+                PreRunWarnings = NullIfEmpty([.. WithFreeWarning(isolatedOptions.PreRunWarnings, worktree) ?? [], .. hookWarnings, .. sourceWarnings]),
                 PreRunIssues = NullIfEmpty([.. isolatedOptions.PreRunIssues ?? [], .. hookIssues]),
                 ReadDirs = bound.Access is { } access ? NullIfEmpty(access.ReadDirsFor(worktree.Path, WithGitCommonDir(role))) : isolatedOptions.ReadDirs,
             };
@@ -532,6 +581,13 @@ public static class DelegateEngine
                 throw new AggregateException($"{ex.Message} (and cleaning up {worktree.Path} failed)", ex, cleanupFailure);
             throw;
         }
+    }
+
+    private static string WorktreeAgentCwd(string callerCwd, string worktree)
+    {
+        string root = GitRootLocator.Find(callerCwd, AppServices.Platform) ?? callerCwd;
+        string mapped = Path.GetFullPath(Path.Combine(worktree, Path.GetRelativePath(root, callerCwd)));
+        return !SyncRoot.Repo(worktree).Escapes(mapped) && Directory.Exists(mapped) ? mapped : worktree;
     }
 
     private static T[]? NullIfEmpty<T>(T[] items) => items.Length > 0 ? items : null;

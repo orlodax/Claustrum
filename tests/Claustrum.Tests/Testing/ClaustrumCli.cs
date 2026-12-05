@@ -62,7 +62,8 @@ public sealed class ClaustrumCli(string cwdPrefix = "claustrum-cli-") : IDisposa
     /// Set on the child after the defaults; a null value removes the variable instead, for a test that must
     /// not inherit one from the machine running it (CLAUDE_CONFIG_DIR).
     /// </param>
-    public async Task<CliResult> RunAsync(string[] args, string stdin, string? pathOverride, IReadOnlyDictionary<string, string?>? extraEnv = null)
+    /// <param name="workingDirectory">Override the child's cwd, for commands without a --cwd option.</param>
+    public async Task<CliResult> RunAsync(string[] args, string stdin, string? pathOverride, IReadOnlyDictionary<string, string?>? extraEnv = null, string? workingDirectory = null)
     {
         string binary = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "claustrum.exe" : "claustrum");
         Assert.True(File.Exists(binary), $"built claustrum binary not found at '{binary}'");
@@ -70,7 +71,7 @@ public sealed class ClaustrumCli(string cwdPrefix = "claustrum-cli-") : IDisposa
         ProcessStartInfo startInfo = new()
         {
             FileName = binary,
-            WorkingDirectory = Cwd,
+            WorkingDirectory = workingDirectory ?? Cwd,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

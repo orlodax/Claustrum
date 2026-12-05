@@ -153,9 +153,11 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         WorktreeState before;
         ProcessSpec spec;
         ResolvedRun run;
+        // An installed agent can start in a worktree subdirectory, but Git's status paths are root-relative.
+        string snapshotCwd = role.AgentName is null ? request.Cwd : options.Worktree?.Path ?? request.Cwd;
         try
         {
-            before = await WorktreeSnapshot.CaptureAsync(request.Cwd, cancellationToken);
+            before = await WorktreeSnapshot.CaptureAsync(snapshotCwd, cancellationToken);
             run = new(role, brief, request.Cwd, request.BudgetUsd, request.ResumeSession, request.AttachFiles, request.Stream, job.SystemMd, job.Directory, request.Env, Live: liveProtocol is not null, ReadDirs: options.ReadDirs);
             spec = backend.Build(run);
 
@@ -234,8 +236,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             SnapshotDiff diff = new([], null, false);
             if (mismatch is null or { OwnWorktree: true })
             {
-                WorktreeState after = await WorktreeSnapshot.CaptureAsync(request.Cwd, CancellationToken.None);
-                diff = await WorktreeSnapshot.DiffAsync(request.Cwd, before, after, runOptions.DiffByteCapBytes, CancellationToken.None);
+                WorktreeState after = await WorktreeSnapshot.CaptureAsync(snapshotCwd, CancellationToken.None);
+                diff = await WorktreeSnapshot.DiffAsync(snapshotCwd, before, after, runOptions.DiffByteCapBytes, CancellationToken.None);
             }
 
             ParsedOutput parsed = backend.Parse(outcome.Stdout, outcome.Stderr, outcome.ExitCode);
@@ -325,7 +327,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
                 ErrorDetail: errorKind is null ? null : parsed.ErrorDetail,
                 BeforeAnyWork: beforeAnyWork,
                 EnvironmentIssues: detected.Issues.Length > 0 ? detected.Issues : null,
-                AuthSource: parsed.AuthSource);
+                AuthSource: parsed.AuthSource,
+                RoleSource: role.RoleSource);
 
             return await FinishAsync(job, reservation, result, ran: true, runOptions);
         }
@@ -535,7 +538,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         Raw: null,
         Report: null,
         ReportStatus: ReportStatus.Missing,
-        Warnings: []);
+        Warnings: [],
+        RoleSource: role.RoleSource);
 
     // Status stays Failed here even for a termination that would otherwise map to Timeout/Cancelled
     // — this branch only runs when something *else* broke either before the process ever spawned
@@ -563,7 +567,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         Raw: null,
         Report: null,
         ReportStatus: ReportStatus.Missing,
-        Warnings: []);
+        Warnings: [],
+        RoleSource: role.RoleSource);
 
     // #61: the runner, not the role, commits an isolated run's leftovers on its branch, for every status
     // once the process ran, so the work lives where `jobs clean` cannot destroy it. `commit` is the

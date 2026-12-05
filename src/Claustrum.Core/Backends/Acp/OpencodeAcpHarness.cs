@@ -28,7 +28,7 @@ public sealed class OpencodeAcpHarness(IPlatform platform) : IAcpHarness
 
     public AcpHarnessSetup Prepare(ResolvedRun run)
     {
-        string agentName = $"claustrum-{run.Role.Name}";
+        string agentName = OpencodeBackend.AgentName(run.Role);
         Dictionary<string, string> env = new(StringComparer.Ordinal)
         {
             ["OPENCODE_CONFIG_CONTENT"] = OpencodeBackend.BuildConfigContent(agentName, run.SystemPromptFilePath, run.Role.Permission, run.ReadDirs, run.Role.McpServers, run.JobDirectory),

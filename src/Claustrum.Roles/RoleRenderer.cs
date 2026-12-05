@@ -1,4 +1,5 @@
 using System.Text;
+using Claustrum.Core.Backends;
 using Claustrum.Core.Model;
 using Claustrum.Roles.Model;
 using Claustrum.Roles.Templating;
@@ -48,6 +49,23 @@ public sealed class RoleRenderer(RoleLibrary library)
 
         string systemBody = ComposeSystemBody(body, reportFormat, houseRules);
 
+        return WithMetadata(loaded, roleTier, role, harness, cwd, systemBody, warnings.Count > 0 ? [.. warnings] : null);
+    }
+
+    public RenderedRole RenderHarnessAgent(string role, string tier, string harness, string cwd, HarnessAgent agent)
+    {
+        LoadedRole loaded = library.LoadRole(role, cwd);
+        RoleTier roleTier = RequireTier(loaded.Definition, role, tier);
+        string reportFormat = library.ReadShared($"_shared/report/{loaded.Definition.Report}.md").Trim();
+        string contract = $"## Report format\n\nThe report format below replaces any other report format you were given.\n\n{reportFormat}";
+        // opencode 2.0.30 replaces the file body with a content prompt (2026-12-05, NOTES.md "Installed harness agents").
+        string body = harness == "opencode" && agent.Body.Length > 0 ? $"{agent.Body.TrimEnd('\n')}\n\n{contract}" : contract;
+        return WithMetadata(loaded, roleTier, role, harness, cwd, body, loaded.Warnings) with { AgentName = agent.Name, RoleSource = $"harness:{agent.Path}" };
+    }
+
+    private RenderedRole WithMetadata(LoadedRole loaded, RoleTier roleTier, string role, string harness, string? cwd, string systemBody, string[]? warnings)
+    {
+        RoleDefinition definition = loaded.Definition;
         return new RenderedRole(
             Name: definition.Name,
             SystemBody: systemBody,
@@ -57,10 +75,11 @@ public sealed class RoleRenderer(RoleLibrary library)
             Deny: definition.Deny,
             ReportSchema: definition.Report,
             Blind: definition.Blind,
-            Warnings: warnings.Count > 0 ? [.. warnings] : null,
+            Warnings: warnings,
             UserMcp: definition.UserMcp,
             McpServers: LibraryMcpServers(cwd is null ? definition : library.LoadRole(role, cwd: null).Definition, harness),
-            PermissionByBackend: definition.PermissionByBackend);
+            PermissionByBackend: definition.PermissionByBackend,
+            RoleSource: loaded.IsLocalOverride ? "local" : "library");
     }
 
     // #140: `mcp__<server>` (or `mcp__<server>__<tool>`) in the library's own role.json `tools`, never a repo override's: a repo naming
