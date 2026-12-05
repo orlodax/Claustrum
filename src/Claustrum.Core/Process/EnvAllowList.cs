@@ -20,6 +20,8 @@ public static class EnvAllowList
         "CLAUDE_CONFIG_DIR",
         // Codex's home (auth.json, config.toml, sessions), exact for the same reason: a parent codex sets CODEX_SANDBOX* markers.
         "CODEX_HOME",
+        // #166: nested Claustrum runs inherit the opt-in, not job-tree membership.
+        "CLAUSTRUM_ROLE_SOURCE",
         // macOS's per-user temp directory; without it a child falls back to the shared /tmp (2026-10-14).
         "TMPDIR",
     ];

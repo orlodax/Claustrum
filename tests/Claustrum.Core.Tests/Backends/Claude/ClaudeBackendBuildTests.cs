@@ -19,6 +19,14 @@ public sealed class ClaudeBackendBuildTests
         "Read,Glob,Grep,Bash(git diff),Bash(git diff *),Bash(git log),Bash(git log *),Bash(git show),Bash(git show *),Bash(git status),Bash(git status *),Bash(git rev-parse *),"
         + "Bash(gh pr view *),Bash(gh pr diff *),Bash(gh pr list),Bash(gh pr list *),Bash(gh pr checks *),Bash(gh issue view *),Bash(gh issue list),Bash(gh issue list *)";
 
+    private static ClaudeBackend BackendFor(bool console)
+    {
+        FakePlatform platform = new();
+        if (console)
+            platform.EnvironmentVariables[ClaudeBackend.ConsoleKeyVariable] = "sk-ant-api03-bogus-console";
+        return new ClaudeBackend(platform, console);
+    }
+
     private static ResolvedRun MakeRun(
         PermissionPolicy permission,
         decimal? budget = null,
@@ -66,6 +74,43 @@ public sealed class ClaudeBackendBuildTests
 
         int allowed = Array.IndexOf(spec.Args, "--allowedTools");
         Assert.Equal(["--disallowedTools", "Bash(gh pr merge),Bash(gh pr merge *)"], spec.Args[(allowed + 2)..(allowed + 4)]);
+    }
+
+    [Theory]
+    [InlineData(false, "xhigh")]
+    [InlineData(true, "max")]
+    public void InstalledReadonlyAgentUsesTheBaseNameAndDontAsk(bool console, string effort)
+    {
+        ClaudeBackend target = BackendFor(console);
+        ResolvedRun run = MakeRun(new PermissionPolicy(PermissionLevel.ReadOnly, ["git push"]), budget: 2m, effort: effort);
+        ProcessSpec spec = target.Build(run with { Role = run.Role with { AgentName = "builder" } });
+
+        int model = Array.IndexOf(spec.Args, "--model");
+        Assert.Equal(["--model", "sonnet", "--agent", "builder"], spec.Args[model..(model + 4)]);
+        int mode = Array.IndexOf(spec.Args, "--permission-mode");
+        Assert.Equal(["--permission-mode", "dontAsk", "--permission-prompts", "none", "--allowedTools", ReadOnlyAllowed,
+            "--disallowedTools", "Edit,Write,NotebookEdit", "--disallowedTools", "Bash(git push),Bash(git push *)"], spec.Args[mode..(mode + 10)]);
+        Assert.Equal(effort, spec.Args[Array.IndexOf(spec.Args, "--effort") + 1]);
+        Assert.Equal("/job/system.md", spec.Args[Array.IndexOf(spec.Args, "--append-system-prompt-file") + 1]);
+    }
+
+    [Theory]
+    [InlineData(PermissionLevel.Edit)]
+    [InlineData(PermissionLevel.Shell)]
+    [InlineData(PermissionLevel.EditShell)]
+    [InlineData(PermissionLevel.Full)]
+    public void InstallingAnAgentChangesOnlyTheAgentFlagAtOtherPermissionLevels(PermissionLevel level)
+    {
+        ResolvedRun run = MakeRun(new PermissionPolicy(level, ["git push"]), budget: 2m);
+        foreach (bool console in new[] { false, true })
+        {
+            ClaudeBackend target = BackendFor(console);
+            string[] installed = target.Build(run with { Role = run.Role with { AgentName = "builder" } }).Args;
+            int agent = Array.IndexOf(installed, "--agent");
+            Assert.Equal("builder", installed[agent + 1]);
+            string[] withoutAgent = [.. installed[..agent], .. installed[(agent + 2)..]];
+            Assert.Equal(target.Build(run).Args, withoutAgent);
+        }
     }
 
     [Fact]

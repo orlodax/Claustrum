@@ -32,6 +32,8 @@ public sealed class OpencodeBackend(IPlatform platform) : IBackend, IPostRunHook
 
     public string? ReadDirRefusal(string dir, PermissionLevel level) => ReadDirRefusalFor(dir, level);
 
+    internal static string AgentName(ResolvedRole role) => role.AgentName ?? $"claustrum-{role.Name}";
+
     // opencode's matcher has no escape: a `*` or `?` in a path is a wildcard there, and a `\` is read as `/` (2.0.30), so the rule
     // would name other directories too. `full` writes no rules at all.
     internal static string? ReadDirRefusalFor(string dir, PermissionLevel level) =>
@@ -46,7 +48,7 @@ public sealed class OpencodeBackend(IPlatform platform) : IBackend, IPostRunHook
 
     public ProcessSpec Build(ResolvedRun run)
     {
-        string agentName = $"claustrum-{run.Role.Name}";
+        string agentName = AgentName(run.Role);
         string configContent = BuildConfigContent(agentName, run.SystemPromptFilePath, run.Role.Permission, run.ReadDirs, run.Role.McpServers, run.JobDirectory);
 
         // Two departures from docs/PLAN.md §A3's opencode argv, both measured 2026-09-22 — NOTES.md

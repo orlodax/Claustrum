@@ -31,9 +31,51 @@ public sealed class RealPlatform : IPlatform
 
     public string ReadAllText(string path) => File.ReadAllText(path);
 
+    internal static IEnumerable<string> EnumerateMarkdownFiles(string directory)
+    {
+        EnumerationOptions files = new() { IgnoreInaccessible = true, AttributesToSkip = 0 };
+        // Installed agents can be symlinked files; don't recurse through directory links or junctions.
+        EnumerationOptions directories = new()
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        Stack<string> pending = new([directory]);
+        while (pending.TryPop(out string? current))
+        {
+            foreach (string file in Directory.EnumerateFiles(current, "*.md", files))
+                yield return file;
+            foreach (string subdirectory in Directory.EnumerateDirectories(current, "*", directories))
+                pending.Push(subdirectory);
+        }
+    }
+
     public string? ReadRegularFileText(string path, out string? refusal)
     {
         return PlainFile.TryReadAllText(path, out string? text, out refusal) ? text : null;
+    }
+
+    public TextReader? OpenRegularFileText(string path, out string? refusal)
+    {
+        FileStream? stream = PlainFile.OpenRead(path, out refusal);
+        if (stream is null)
+            return null;
+
+        try
+        {
+            if (stream.Length <= PlainFile.MaxTextBytes)
+                return new StreamReader(stream);
+
+            refusal = "file is too large (over 8 MiB)";
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+
+        stream.Dispose();
+        return null;
     }
 
     private static ClaustrumOs DetectOs()

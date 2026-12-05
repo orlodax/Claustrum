@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Claustrum.Core.Backends;
+using Claustrum.Core.Backends.Acp;
 using Claustrum.Core.Backends.Opencode;
 using Claustrum.Core.Model;
 using Claustrum.Core.Tests.Testing;
@@ -14,6 +15,25 @@ namespace Claustrum.Core.Tests.Backends.Opencode;
 public sealed class OpencodeBackendBuildTests
 {
     private readonly OpencodeBackend backend = new(new FakePlatform());
+
+    [Theory]
+    [InlineData(null, "claustrum-builder", "high")]
+    [InlineData("builder", "builder", "xhigh")]
+    [InlineData("builder", "builder", "max")]
+    public void NativeAndAcpUseTheSamePrimaryAgentAndExactConfig(string? installed, string expected, string effort)
+    {
+        ResolvedRun run = MakeRun(new PermissionPolicy(PermissionLevel.Shell, ["git push"]), effort: effort);
+        run = run with { Role = run.Role with { AgentName = installed } };
+        ProcessSpec native = backend.Build(run);
+        AcpHarnessSetup acp = new OpencodeAcpHarness(new FakePlatform()).Prepare(run);
+        const string permission = /*lang=json,strict*/ """{"edit":"deny","bash":{"*":"allow","git push":"deny","git push *":"deny"},"external_directory":"deny","question":"deny","read":{"*.env":"deny","*.env.*":"deny","*.env.example":"allow"}}""";
+        string config = $$$"""{"agent":{"{{{expected}}}":{"mode":"primary","prompt":"{file:/job/system.md}","permission":{{{permission}}}}},"permission":{{{permission}}}}""";
+
+        Assert.Equal(["run", "--standalone", "--agent", expected, "--model", run.Role.Model, "--format", "json", "--auto", "do the thing"], native.Args);
+        Assert.Equal([("model", run.Role.Model), ("mode", expected)], acp.ConfigOptions);
+        Assert.Equal(config, native.Env["OPENCODE_CONFIG_CONTENT"]);
+        Assert.Equal(config, acp.Env["OPENCODE_CONFIG_CONTENT"]);
+    }
 
     private static ResolvedRun MakeRun(
         PermissionPolicy permission,

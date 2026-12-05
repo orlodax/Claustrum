@@ -1,4 +1,6 @@
 using System.CommandLine;
+using Claustrum.Core.Backends;
+using Claustrum.Core.Config;
 using Claustrum.Roles;
 using Claustrum.Roles.Model;
 
@@ -35,10 +37,11 @@ public static class RolesCommands
     {
         try
         {
-            LoadedRole loaded = AppServices.RoleLibrary.LoadRole(role, Environment.CurrentDirectory);
+            string cwd = Environment.CurrentDirectory;
+            LoadedRole loaded = AppServices.RoleLibrary.LoadRole(role, cwd);
             RoleDefinition definition = loaded.Definition;
             Console.WriteLine($"name:        {definition.Name}");
-            Console.WriteLine($"source:      {(loaded.IsLocalOverride ? "local (.claustrum/roles/)" : "library")}");
+            PrintSource(role, cwd, loaded.IsLocalOverride ? "local (.claustrum/roles/)" : "library");
             Console.WriteLine($"description: {definition.Description}");
             Console.WriteLine($"blind:       {definition.Blind}");
             if (definition.Primary)
@@ -60,6 +63,36 @@ public static class RolesCommands
         {
             Console.Error.WriteLine(ex.Message);
             return ExitCodes.Usage;
+        }
+    }
+
+    private static void PrintSource(string role, string cwd, string source)
+    {
+        Config config;
+        try
+        {
+            config = Config.Load(AppServices.Platform, cwd);
+        }
+        catch (ConfigException ex)
+        {
+            Console.WriteLine($"source:      {source} (cannot load configuration: {ex.Message})");
+            return;
+        }
+
+        Console.WriteLine($"source:      {source}");
+        if (config.RoleSourceFor(role) == "harness")
+            PrintHarnessSources(role, cwd);
+    }
+
+    private static void PrintHarnessSources(string role, string cwd)
+    {
+        HarnessAgentLocator locator = new(AppServices.Platform);
+        foreach (string harness in new[] { "claude", "opencode" })
+        {
+            HarnessAgentLookup lookup = locator.Find(role, harness, cwd);
+            Console.WriteLine(lookup.Agent is { } agent
+                ? $"  {harness}: harness:{agent.Path}"
+                : $"  {harness}: falls back to the Claustrum render ({lookup.Reason})");
         }
     }
 }

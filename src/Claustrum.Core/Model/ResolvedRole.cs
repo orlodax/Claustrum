@@ -19,4 +19,6 @@ public sealed record ResolvedRole(
     // roles.<role>.user_mcp (#128): the claude backend keeps the operator's user-level MCP servers.
     bool UserMcp = false,
     // #140: the MCP servers a `shell`-level claude run may call without a prompt: the role library's `tools` and roles.<role>.mcp_servers.
-    string[]? McpServers = null);
+    string[]? McpServers = null,
+    string? AgentName = null,
+    string RoleSource = "library");

@@ -51,4 +51,5 @@ public sealed record RunResult(
     EnvironmentIssue[]? EnvironmentIssues = null,
     // #159: which credential the run used, as claude's init line names it (`apiKeySource`: ANTHROPIC_API_KEY, none, apiKeyHelper, ...).
     // Null for a backend that says nothing and for a run whose stream never reached its init line.
-    string? AuthSource = null);
+    string? AuthSource = null,
+    string? RoleSource = null);
