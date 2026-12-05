@@ -119,10 +119,11 @@ public sealed class HarnessAgentCliTests
         Assert.Equal("local", StringProperty(repo.ReadResult(id), "role_source"));
     }
 
-    // Measured on b8b5fc8 with the same role, tier and no local override. Normalize checkout line endings only.
+    // Measured on main at 4836da5 (#165's skills text) with the same role, tier and no local override; re-measure on
+    // main, never copy this branch's output, when the role library changes. Normalize checkout line endings only.
     [Theory]
-    [InlineData("claude", "F248D50B4C7B275D4A59B6B69302A1A5AA1884E9B192E94FBD7EB6BFC1599837")]
-    [InlineData("opencode", "B67FC43A6B8557C970BFD47B2143BC13BD03AB732A5A8800F8CD3370B5230602")]
+    [InlineData("claude", "734FF4285F11ABADC79135ED9A9E9C04F43065B798AACF01749061B50C60E4B3")]
+    [InlineData("opencode", "0BDF93ADA0AFE4552621B4251DCA9F52D6186968A54815F9F933208847E1612C")]
     public async Task DefaultSystemMdIsUnchangedEvenWithTeamAgentsPresentAsync(string backend, string hash)
     {
         using IsolatedRepo repo = new();
