@@ -110,8 +110,23 @@ public sealed class ClaudeSyncToolsTests : IDisposable
         }
     }
 
-    // The two rungs below `edit` were not touched by the batch: pinned as the literal strings so a
-    // change to the shared helper that moved them shows here and not only as a golden diff.
+    [Theory]
+    [InlineData("readonly")]
+    [InlineData("shell")]
+    [InlineData("edit")]
+    [InlineData("edit+shell")]
+    public void SkillIsGrantedAtEveryPermissionRung(string permission)
+    {
+        WriteLocalRoleJson("tester", /*lang=json,strict*/ $$"""{"permission":"{{permission}}"}""");
+        Assert.Equal(permission, library.LoadRole("tester", cwd).Definition.Permission);
+
+        string file = SyncAndRead("tester", "tester");
+
+        Assert.Contains("Skill", ToolList(file, "tools"));
+        Assert.DoesNotContain("Skill", ToolList(file, "disallowedTools"));
+    }
+
+    // Pin the shell tool set so changes to the shared helper show here as well as in the goldens.
     [Theory]
     [InlineData("ui-reviewer")]
     [InlineData("ui-reviewer-xhigh")]
@@ -121,7 +136,7 @@ public sealed class ClaudeSyncToolsTests : IDisposable
         string file = SyncAndRead("ui-reviewer", agent);
 
         Assert.Equal(
-            ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch", "mcp__Claude_Browser", "mcp__claude-in-chrome"],
+            ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch", "Skill", "mcp__Claude_Browser", "mcp__claude-in-chrome"],
             ToolList(file, "tools"));
         Assert.Equal(["Agent", "Edit", "Write", "NotebookEdit"], ToolList(file, "disallowedTools"));
     }

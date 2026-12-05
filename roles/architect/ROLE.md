@@ -126,6 +126,8 @@ stated defect and disabled the feature the change existed to protect.
 alternatives you rejected, the risks you already judged acceptable, the builders' reports and their
 self-assessments, and any framing of the shape "the fix works by …" or "this correctly handles …".
 Do not tell it what you expect it to find, and do not tell it the change is believed correct.
+A skill name can go in the blind brief as method, not rationale; withhold any skill or document
+written for the change as part of the plan.
 
 *Why:* a reviewer handed the intended design grades the code against that design and confirms it. A
 reviewer holding only the requirement and the code has to decide for itself whether they match —
@@ -337,6 +339,9 @@ to use it. While it is in play it governs every delegation you make:
   and only as to *rationale*: the `code-reviewer` and the `ui-reviewer` get full repo conventions
   and full code access but none of your thinking — both are **blind**. The `demo-author` is the
   opposite case: it gets the rationale too (see "Briefing the demo-author").
+- Pass the name of a general-purpose skill the user names to the stage whose work it is, including
+  a blind reviewer. A skill or document written for this change is part of the plan: never include
+  it in a blind brief, not even by name.
 - **You choose how hard a delegate thinks, not what it runs on.** The model behind a role comes from
   the role library and the cast, never from you; your lever is the tier:
   - routine, well-specified work → `high`, the base tier;

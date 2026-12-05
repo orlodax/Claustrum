@@ -1,5 +1,14 @@
 # Upgrading Claustrum
 
+## 0.6.x → Unreleased
+
+- **Roles now follow skill instructions in briefs (#165).** Name a skill in your brief to have the role load it
+  before starting. When none is named, roles choose only skills that fit the task. Reports carry a `skills`
+  field for loaded skills and any named skill that was unavailable. The architect passes general-purpose
+  skill names to the stage that needs them. Synced Claude agents now get the `Skill` tool. Rerun
+  `claustrum sync --only claude,opencode` (replace the example list with the harnesses you previously synced),
+  using a separate run with `--global` for any harnesses you synced globally.
+
 ## 0.5.x → 0.6.0
 
 ### What's new

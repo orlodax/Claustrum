@@ -189,9 +189,9 @@ public sealed class ClaudeSync(RoleLibrary library, RoleRenderer renderer, strin
         _ => throw new RoleRenderException($"no Claude model mapping for class '{modelClass}'"),
     };
 
-    private static readonly string[] readTools = ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"];
+    private static readonly string[] readTools = ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch", "Skill"];
 
-    private static readonly string[] editTools = ["Read", "Grep", "Glob", "Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"];
+    private static readonly string[] editTools = ["Read", "Grep", "Glob", "Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Skill"];
 
     // What `shell` denies unless the role asks for it back. Granting and denying the same tool is
     // incoherent, so anything role.json names under `tools` drops out of this list (#29).

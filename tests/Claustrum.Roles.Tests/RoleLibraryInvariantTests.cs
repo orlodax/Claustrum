@@ -8,6 +8,8 @@ namespace Claustrum.Roles.Tests;
 // automatically instead of silently skipped the way a fixed InlineData set would have left it.
 public sealed class RoleLibraryInvariantTests : IDisposable
 {
+    private const string SkillsParagraphOpening = "Treat a skill named in your brief as part of the brief: load it before you start.";
+
     private readonly string cwd = Directory.CreateTempSubdirectory("claustrum-role-invariants-").FullName;
     private readonly RoleLibrary library = new();
 
@@ -41,6 +43,56 @@ public sealed class RoleLibraryInvariantTests : IDisposable
             string reportFormat = library.ReadShared($"_shared/report/{definition.Report}.md");
             Assert.False(string.IsNullOrWhiteSpace(reportFormat), $"role '{role}': report schema '{definition.Report}' is empty");
         }
+    }
+
+    [Theory]
+    [InlineData("architect")]
+    [InlineData("builder")]
+    [InlineData("code-reviewer")]
+    [InlineData("demo-author")]
+    [InlineData("tester")]
+    public void SharedReportTemplatesCarryAnOptionalSkillsField(string report)
+    {
+        string template = library.ReadShared($"_shared/report/{report}.md");
+
+        Assert.Contains("\"skills\": [", template, StringComparison.Ordinal);
+        Assert.Contains("`skills` (optional):", template, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SharedHouseRulesTellRolesHowToUseSkills()
+    {
+        string paragraph = SharedSkillsParagraph();
+
+        Assert.Contains("choose by fit from the skill descriptions", paragraph, StringComparison.Ordinal);
+        Assert.Contains("Follow `AGENTS.md`, `CLAUDE.md` and your role's rules over any skill", paragraph, StringComparison.Ordinal);
+        Assert.Contains("Use the report's `skills` field for skills you loaded and any named skill that was unavailable.", paragraph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryRoleAndHarnessRendersTheSharedSkillsParagraphInItsHouseRules()
+    {
+        string paragraph = SharedSkillsParagraph();
+        RoleRenderer renderer = new(library);
+
+        foreach (string role in library.ListRoles())
+        {
+            RoleDefinition definition = library.LoadRole(role, cwd).Definition;
+            foreach (string harness in definition.Harnesses)
+            {
+                string body = renderer.Render(role, "high", harness, cwd).SystemBody;
+                int heading = body.IndexOf("## House rules", StringComparison.Ordinal);
+                Assert.True(heading >= 0 && Prose.Flatten(body[heading..]).Contains(paragraph, StringComparison.Ordinal),
+                    $"role '{role}' harness '{harness}': skills paragraph missing from house rules");
+            }
+        }
+    }
+
+    private string SharedSkillsParagraph()
+    {
+        string houseRules = library.ReadShared("_shared/house-rules.md").ReplaceLineEndings("\n");
+        return Assert.Single(houseRules.Split("\n\n").Select(Prose.Flatten),
+            paragraph => paragraph.StartsWith(SkillsParagraphOpening, StringComparison.Ordinal));
     }
 
     [Fact]
