@@ -68,6 +68,9 @@ internal sealed record DiagnosisState
     /// <summary>What git said when it refused the builder's change, which then is in the copy and on no branch.</summary>
     public string? CommitFailure { get; init; }
 
+    /// <summary>The files of the copy as the commit step left them, as a tree: the builder's change where git refused it, what a hook added where not.</summary>
+    public string? Left { get; init; }
+
     public string? Ended { get; init; }
 
     public string? Failure { get; init; }

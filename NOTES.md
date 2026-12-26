@@ -7825,12 +7825,33 @@ was working in (walked 2026-12-26). Every member is recorded in `running/<job>.j
 (`RunOptions.OnProcessStarted`). Whoever moves or forgets a run first stops the tree of each recorded process that is certainly that one, and refuses
 where one may be and cannot be stopped. What it cannot find is a child that outlived a member which had already exited: there is no pid for it.
 
+**A git that outlives its claustrum.** It is not killed by a cancel, so `kill -9` leaves it working: a `continue` at once ran a second `git commit`
+beside one held by a slow hook, the two commits landed side by side and the ledger said `result: none` for ever (reproduced 2026-12-26; the same
+with a slow `post-checkout`). Every git of a run is therefore recorded like a member, with `git: true`, and the next process waits for one that is
+certainly still ours, never stops it, for 5 minutes, then refuses and names the pid. Lock files are removed only after that. A commit that is
+already there with the run's parent and message is the run's commit. A process a hook starts in the background is not seen.
+
 **The copy.** One linked worktree per run, `<claustrum home>/checkouts/<run>/<repository name>`, with the home's links resolved, since what a member
 may not open is written as rules on these paths. Detached, so that the person can check the result branch out. It is outside the run folder, where
-the held pieces are. Before a step that starts a member there, its files are put back to the step's commit (`reset --hard`, `clean -f -d`, ignored
-files kept), so what a test left behind is not built into the change. That is why it must first prove to be this repository's worktree: a `.git`
-file of its own, no prefix, the same common directory. A missing folder under a home that is itself a git repository would otherwise reset that one.
-Git runs there without the `GIT_DIR` family of variables.
+the held pieces are. A repository at the root of a drive has no name, so its copy is `<run>/repository`: with an empty name the copy was the run's
+folder and `forget` deleted the folder above it, which holds every run's. Before a step that starts a member there, its files are put back to the
+step's commit (`reset --hard`, `clean -ffd`, ignored files kept), so what a test left behind is not built into the change. Until then it stays, for
+the person to look at; what is there when members end is recorded, so that what differs later is known to be somebody's own
+(`DiagnosisWorktree.LeaveAsync`). Only the attack is undone at once. That is why it must first prove to be this repository's worktree: a `.git` file of its
+own, no prefix, the same common directory. A missing folder under a home that is itself a git repository would otherwise reset that one. Git runs
+there without the `GIT_DIR` family of variables.
+
+- **Putting it back asks first** (`DiagnosisCrew.ReadyAsync`). `continue` after a killed builder dropped its half-made change, and one after an
+  interrupted attack dropped a commit the person had made there as the report told them to (reproduced 2026-12-26). Uncommitted files or a commit
+  on no branch stop the step until `continue --discard-change`; the commit is put on a branch first, always. The one drop nothing asks about again
+  is the redraw after a wrong map, which the question announced.
+- **What is nobody's work** is what members left, and what a fresh checkout already shows as changed (line endings, names that differ only in
+  case, a filter): such a repository was refused at every step. The copy's tree is kept in its git folder (`claustrum-known`), after a clean
+  checkout and when members end, and files equal to it are not counted. A `claustrum` killed outright records nothing, so a test's files are then
+  asked about.
+- **A commit found mid-run goes to `metaconcert-kept-<run>`.** Put on the first of the run's names, it took the result's.
+- **A repository inside the copy** goes with a clean checkout when a member made it (`clean -ff`), or it would be refused for ever. It stays when
+  the files being put back include the builder's uncommitted change (`clean -f`, then `-ff` once `read-tree` has made the builder's own tracked).
 
 - **No branch of the person's moves.** A test script ran `git checkout release` in the copy, and `reset --hard` then moved `release` and the commit
   landed on it. HEAD is pointed at the commit with `update-ref --no-deref` before every `reset` and again right before the commit, and detached after
@@ -7845,7 +7866,10 @@ Git runs there without the `GIT_DIR` family of variables.
 - **`forget` looks at the copy and not at what the state says about it.** Once a builder has been started, files that are changed and committed nowhere
   need `--discard-change`; a commit on no branch is put on one. Before a build, changed files are what a test left behind. The builder's change is
   committed only when it is about to be attacked, with the repository's identity and hooks; a hook that refuses leaves it in the copy, and the run
-  attacks it uncommitted. After the attack the copy is put back to the commit, so that whatever is found there later is somebody's own.
+  attacks it uncommitted. The files as the commit step left them are kept as a tree (`state.Left`), and the attack starts and ends on exactly
+  those: what an attacker wrote was otherwise mixed into the only copy of a refused change. Ignored files an attacker wrote stay.
+- **Ignored files are named, not protected.** A change to one was reported as "nothing was changed" and then deleted by `forget`. The report lists
+  what git ignores there; refusing `forget` over it would refuse over build output every time.
 
 **The one exception to passing pieces whole** is the diagnostician's ranking, cut at `H<n>` lines and field labels: statement and Predicts go to
 the decision, Test and Outcome map to the member that runs the test, and Mechanism, Prior, Cost and the order to the person only. The person
@@ -7859,8 +7883,31 @@ block or longer backticks, nor where the words around it say something else (`H2
 and the pieces in the run folder keep the member's own.
 
 **A replacement test** is asked of the member that wrote the hypothesis, with the entry as `test-wanted` and nothing that says why, and only when its
-file takes `test-wanted`: the program adds no words to a member's prompt. A test counts as run only when BRANCH MATCHED begins with `P`, `Q` or
-`NONE`. `NOT-RUN`, and an answer nobody can read, are no result: the verdict is then `unresolved`.
+file takes `test-wanted`: the program adds no words to a member's prompt. A test counts as run only when the first line under BRANCH MATCHED is
+`P`, `Q` or `NONE` and nothing else, and DEVIATIONS says none: "P or Q cannot be told apart" was read as `P`, and a test the member rewrote ruled a
+hypothesis out (both reproduced 2026-12-26). `NOT-RUN`, a changed test and an answer nobody can read are no result: the verdict is then
+`unresolved`. A missing DEVIATIONS is recorded and not refused. `HELD` under MAP CHECK must be alone too; `WRONG` with words after it asks anyway.
+A line all in bold reads as a heading, so `**P**` under BRANCH MATCHED left the section empty: the words the program reads are never headings, nor
+is a bold sentence that opens a section (`Sections.IsSaid`). The defect line in the ledger holds the program's words only, the person the member's.
+
+**A member's words are no failure reason.** `Runner` gives the last message as the error when it has none of its own, and `FailureReason` printed
+its first line to the terminal, the report and the ledger. `MemberRunner` drops it unless the run failed because the provider refused, where
+`error_detail` is the provider's text; on any other failure `error_detail` is the member's text too, so the kind is checked. `Runner` keeps its
+behaviour: its other callers print to whoever asked for the run.
+
+**A claim the report makes** is nothing only when every line of its part says there is none. Matched at the start of the line, "Nothing
+invalidated the cache" was no claim: the person never saw it and the verdict became `no-comparison`.
+
+**The statement of a hypothesis** is every line up to the first field. Cut to its first line it lost its conditions, for the person and the builder.
+
+**A member with nothing to send** is not started: its message would be empty and the backend refuses that, at every `continue`. A piece that is
+missing when a message is composed will not come, since the step whose writer can still be asked does not pass without it
+(`DiagnosisRoster.MayBeAbsent`); a member the run cannot do without is not used at all when it receives something a run may lack.
+
+**What the person types is in the process list.** A member with a shell can read it while the same process runs members: the estimate reaches the
+forecaster, `answer <run> H2` tells the one running the test which hypothesis is wanted. Hence the `-file` forms. Closing it for typed values too
+is not plain on Linux: overwriting the process's own arguments leaves a wrapping shell's, and a process namespace per member needs user namespaces.
+Neither was tried. Nor is it a wall: a member with a shell reads the run folder as the same user.
 
 **Who may write what.** A repository's member could be handed the suspicion or could switch a check off. `raw-report` holds the suspicion, so
 it is received in intake only, and by a member that writes nothing but the brief and the quarantine. A piece this path knows is written in its own

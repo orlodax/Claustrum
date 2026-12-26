@@ -39,6 +39,7 @@ internal static partial class DiagnosisText
         text.Append("\nIt stops for you again to choose the hypothesis to test, before any file changes, and when it cannot go on as planned.\n");
         text.Append("\nBefore it starts: what do you suspect is the cause, and what do you expect it to cost? Both are kept from every\n");
         text.Append("member. \"I don't know\" is a complete answer to either.\n");
+        text.Append("A member that runs commands can see a command line: --hunch-file and --estimate-file keep these out of it.\n");
         return Commands(text, state, "--go --hunch \"<what you suspect>\" --estimate \"<your guess>\"", "--go", "--stop");
     }
 
@@ -94,7 +95,7 @@ internal static partial class DiagnosisText
         if (state.Tests.LastOrDefault() is { Outcome: TestOutcome.Died } died && died.Round == state.RankedRound)
         {
             // What was observed when this one was tested, and not whatever a later test saw.
-            text.Append($"The test ruled this one out: {died.Statement}\n");
+            text.Append($"The test ruled this one out: {TextBlocks.Hanging(died.Statement)}\n");
             if (died.Seen is { } seen)
                 text.Append($"What was seen:\n{Observation(context, seen)}\n");
             text.Append('\n');
@@ -113,7 +114,7 @@ internal static partial class DiagnosisText
         foreach (Hypothesis hypothesis in offered)
             text.Append($"\n{Entry(hypothesis, state.Hypotheses)}");
         Listed(text, "\nNot among them, since they could not be read", state.Unread);
-        Listed(text, "\nRuled out by a test", [.. state.Hypotheses.Except(offered).Select(one => $"{one.Number}. {Plain(one.Statement, one.Member, state.Hypotheses)}")]);
+        Listed(text, "\nRuled out by a test", [.. state.Hypotheses.Except(offered).Select(one => $"{one.Number}. {TextBlocks.Hanging(Plain(one.Statement, one.Member, state.Hypotheses))}")]);
 
         if (Sections.Find(pieces.Find("system-map") ?? "", "ASSUMPTIONS I AM SUPPLYING") is { Length: > 0 } assumed)
             text.Append($"\nWhat the map takes for granted and did not read in the code:\n{TextBlocks.Quoted(assumed)}\n");
@@ -125,6 +126,8 @@ internal static partial class DiagnosisText
         bool asks = offered.Length > 0 && AnswerRules.AsksSameAs(state, hunch);
         if (asks)
             text.Append($"\nSay which to test, and which one, if any, says the same thing as {(hunch ? "what you suspect" : "what the report claims")}.\n");
+        if (offered.Length > 0)
+            text.Append($"\nThe member that runs the test can see a command line: --test-file{(asks ? " and --same-as-file" : "")} keep your choice out of it.\n");
         string numbers = string.Join('|', offered.Select(one => one.Number.ToString(CultureInfo.InvariantCulture)).Append("none"));
         string same = asks ? $" --same-as <{(state.Hypotheses.Length == 1 ? "1" : $"1-{state.Hypotheses.Length}")}|none>" : "";
         return Commands(text, state, $"--test <{numbers}>{same}", "--stop");
@@ -135,7 +138,7 @@ internal static partial class DiagnosisText
         bool ran = state.Pause!.Kind == PauseKind.Inconclusive;
         Hypothesis chosen = DiagnosisSteps.Chosen(state);
         StringBuilder text = Opening(state, ran ? "the test ran and does not say" : "there is no result of the test");
-        text.Append($"The hypothesis: {Plain(chosen.Statement, chosen.Member, state.Hypotheses)}\n");
+        text.Append($"The hypothesis: {TextBlocks.Hanging(Plain(chosen.Statement, chosen.Member, state.Hypotheses))}\n");
         text.Append($"Why: {state.Why}\n");
         if (chosen.Test.Length > 0)
             text.Append($"\nThe test as written:\n{TextBlocks.Quoted(Plain(chosen.Test, chosen.Member, state.Hypotheses))}\n");
@@ -157,8 +160,10 @@ internal static partial class DiagnosisText
     {
         Hypothesis chosen = DiagnosisSteps.Chosen(state);
         StringBuilder text = Opening(state, "the last stop before files change");
-        text.Append($"The hypothesis: {Plain(chosen.Statement, chosen.Member, state.Hypotheses)}\n");
+        text.Append($"The hypothesis: {TextBlocks.Hanging(Plain(chosen.Statement, chosen.Member, state.Hypotheses))}\n");
         text.Append($"Evidence for it: {Evidence(state)}.\n");
+        if (Standing(state) is { } seen)
+            text.Append($"What was seen:\n{Observation(context, seen)}\n");
         text.Append(context.Folder.Pieces.Find("acceptance-criteria") is { } criteria
             ? $"\nWhat the change will be checked against, and what is left open:\n{TextBlocks.Quoted(criteria)}\n"
             : "\nThere are no acceptance criteria: no member of this run writes them.\n");
@@ -195,6 +200,13 @@ internal static partial class DiagnosisText
         };
     }
 
+    /// <summary>What was observed by the test that left the chosen hypothesis standing, or null when none did.</summary>
+    public static string? Standing(DiagnosisState state)
+    {
+        TestRun? last = state.Tests.LastOrDefault(test => test.Round == state.RankedRound && test.Number == state.Chosen);
+        return last?.Outcome == TestOutcome.Stood ? last.Seen : null;
+    }
+
     public static StringBuilder Listed(StringBuilder text, string title, string[] lines)
     {
         if (lines.Length == 0)
@@ -208,7 +220,7 @@ internal static partial class DiagnosisText
 
     private static string Entry(Hypothesis hypothesis, Hypothesis[] all)
     {
-        StringBuilder text = new($"{hypothesis.Number}. {Plain(hypothesis.Statement, hypothesis.Member, all)}\n");
+        StringBuilder text = new($"{hypothesis.Number}. {TextBlocks.Hanging(Plain(hypothesis.Statement, hypothesis.Member, all))}\n");
         Field("How it would happen", Plain(hypothesis.Mechanism, hypothesis.Member, all));
         Field("What else would be true", Plain(hypothesis.Predicts, hypothesis.Member, all));
         Field("The test", Plain(hypothesis.Test, hypothesis.Member, all));
@@ -224,7 +236,7 @@ internal static partial class DiagnosisText
         }
     }
 
-    private static string Observation(DiagnosisContext context, string observation)
+    public static string Observation(DiagnosisContext context, string observation)
     {
         return TextBlocks.Quoted(TextBlocks.Capped(Sections.Find(observation, "RAW OBSERVATION") ?? observation, LongestObservation, context.Folder.Path));
     }

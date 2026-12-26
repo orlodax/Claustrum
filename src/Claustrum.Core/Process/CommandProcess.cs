@@ -11,8 +11,10 @@ namespace Claustrum.Core.Process;
 public static class CommandProcess
 {
     // `environment`, when given, is the child's whole environment (a worktree_hook's is EnvAllowList's, #146); null inherits this process's, as git and gh always did.
+    // `onStarted` gets the pid and start time, for a caller that must know the child again after its own death.
     public static async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(
-        string exe, string cwd, string[] args, TimeSpan timeout, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null)
+        string exe, string cwd, string[] args, TimeSpan timeout, CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null,
+        Action<int, DateTimeOffset>? onStarted = null)
     {
         ProcessStartInfo startInfo = new()
         {
@@ -38,6 +40,8 @@ public static class CommandProcess
 
         using System.Diagnostics.Process process = new() { StartInfo = startInfo };
         process.Start();
+        if (onStarted is not null)
+            Announce(process, onStarted);
 
         // Closed immediately: an inherited stdin would otherwise be the MCP host's own live
         // JSON-RPC pipe, and a child blocks reading from a pipe no one writes to (NOTES.md "MCP
@@ -74,6 +78,18 @@ public static class CommandProcess
             cancellationToken.ThrowIfCancellationRequested();
 
         return (process.ExitCode, stdout, stderr);
+    }
+
+    private static void Announce(System.Diagnostics.Process process, Action<int, DateTimeOffset> onStarted)
+    {
+        try
+        {
+            onStarted(process.Id, process.StartTime.ToUniversalTime());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Already gone: there is nothing to know it by.
+        }
     }
 
     // A tool that already exited has no tree left to kill: a child it put in the background was handed to init and is not ours to find.

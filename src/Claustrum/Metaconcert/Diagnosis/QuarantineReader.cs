@@ -37,9 +37,10 @@ internal static partial class QuarantineReader
         return said.TrimStart(' ', ':', '-', '–', '—', '.');
     }
 
+    // Nothing only when all of it says so: "Nothing invalidates the cache" is a claim, and so is what follows a "None."
     private static bool Says(List<string> lines)
     {
-        return lines.Select(line => line.Trim(' ', '\t', '*', '_', '`', '-', '•', '(', ')')).FirstOrDefault(line => line.Length > 0) is { } first && !Nothing().IsMatch(first);
+        return lines.Select(line => line.Trim(' ', '\t', '*', '_', '`', '-', '•', '>', '(', ')')).Any(line => line.Length > 0 && !Nothing().IsMatch(line));
     }
 
     [GeneratedRegex(@"^[ \t]*(?:#{1,6}[ \t]*|[-+*][ \t]+)?(?:\*\*|__)?[ \t]*(?<letter>[ABC])[.)][ \t]+(?<rest>.*)$")]
@@ -48,6 +49,10 @@ internal static partial class QuarantineReader
     [GeneratedRegex(@"(?::|[ \t][-–—][ \t])(?<said>.*)$")]
     private static partial Regex Title();
 
-    [GeneratedRegex(@"^(?:none|nothing|n/?a|absent|nil|empty|not (?:present|stated|given|applicable|found|provided)|no (?:prior|causal|claims?|diagnos\w*|instinct|reporter|third|such|statement|hypothes\w*|suspicion))\b", RegexOptions.IgnoreCase)]
+    // A whole line that says there is none, with what an observer may add to say where.
+    [GeneratedRegex(@"^(?:none|nothing|n/?a|absent|nil|empty|nessun[oaie]?|niente|nulla|not (?:present|stated|given|applicable|found|provided)"
+        + @"|no (?:(?:prior|causal|third[- ]party|such) +)*(?:claims?|diagnos\w*|instinct|reporter|statements?|hypothes\w*|suspicions?))"
+        + @"(?:[ ,]+(?:stated|given|found|present|identified|detected|made|recorded|provided|here|in (?:this|the) (?:report|source|material|document|invocation)))*"
+        + @"[\s.!;:)]*$", RegexOptions.IgnoreCase)]
     private static partial Regex Nothing();
 }

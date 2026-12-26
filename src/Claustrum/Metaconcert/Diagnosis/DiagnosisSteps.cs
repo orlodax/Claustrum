@@ -51,10 +51,10 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
 
     private async Task<DiagnosisState> IntakeAsync(DiagnosisState state, CancellationToken cancellationToken)
     {
-        await context.Tree.EnsureAsync(state.Base, cancellationToken);
+        await crew.ReadyAsync(Base(state), agreed: false, cancellationToken);
         KeepConventions();
 
-        CrewAnswer[] answers = await crew.RunAsync("intake", Members("intake"), state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync("intake", Members("intake"), Base(state), cancellationToken);
         state = Tolerate(state, answers, "symptom-brief");
         Require("intake", answers, "symptom-brief");
         bool claim = QuarantineReader.Claims(Pieces.Held().GetValueOrDefault("quarantine")) is not null;
@@ -65,7 +65,7 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
     {
         // A map drawn again redoes the map only: the task's shape and the forecast do not come from it.
         MemberFile[] members = [.. Members("map").Where(member => state.Round == 1 || member.Produces.Contains("system-map"))];
-        CrewAnswer[] answers = await crew.RunAsync($"map-{state.Round}", members, state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync($"map-{state.Round}", members, Base(state), cancellationToken);
         state = Tolerate(state, answers, "system-map");
         if (members.Any(member => member.Produces.Contains("system-map")))
             Require($"map-{state.Round}", answers, "system-map");
@@ -82,7 +82,7 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         string key = $"hypothesise-{state.Round}";
         // Left behind by a replacement test that was interrupted, it would make its author write a test in place of hypotheses.
         Pieces.Replace(["test-wanted"], []);
-        CrewAnswer[] answers = await crew.RunAsync(key, members, state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync(key, members, Base(state), cancellationToken);
         state = Tolerate(state, answers, "hypothesis-ranking");
 
         List<Hypothesis> found = [];
@@ -126,19 +126,30 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         Pieces.Keep("pre-registered-test", chosen.Test);
         Pieces.Keep("expected-outcomes", chosen.Outcome);
         string key = $"test-{state.Tries}";
-        CrewAnswer[] answers = await crew.RunAsync(key, testers, state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync(key, testers, Base(state), cancellationToken);
         state = Tolerate(state, answers, "observation");
         Require(key, answers, "observation");
+        if (answers.All(answer => answer.NotStarted))
+            return Untestable(state, answers[0].Failure!);
 
         string observation = Pieces.Find("observation") ?? "";
-        string[] said = [.. Sections.All(observation, "BRANCH MATCHED").Select(section => Sections.FirstWord(section).ToUpperInvariant()).Distinct(StringComparer.Ordinal)];
-        // A test counts as run only when its answer says which branch it matched: anything else is no result at all.
+        string[] branches = Sections.All(observation, "BRANCH MATCHED");
+        string[] said = [.. branches.Select(Sections.LoneWord).Distinct(StringComparer.Ordinal)];
+        if (said is ["NOT-RUN"])
+            return Untestable(state, "the member did not run it", Reason(branches[0]) is { Length: > 0 } reason ? $". {reason}" : "");
+        // A test counts as run only as it was written and with a plain answer: anything else is no result at all.
         if (said is not (["P"] or ["Q"] or ["NONE"]))
         {
-            return said is ["NOT-RUN"]
-                ? Untestable(state, $"the member did not run it. {Reason(Sections.Find(observation, "BRANCH MATCHED"))}".TrimEnd())
-                : Untestable(state, "the answer does not say which branch it matched: BRANCH MATCHED has to begin with P, Q, NONE or NOT-RUN", observation);
+            string wrote = branches.Length == 0 ? "" : $", and it says:\n{TextBlocks.Quoted(string.Join("\n\n", branches))}";
+            const string unclear = "the answer does not say which branch it matched: the first line under BRANCH MATCHED has to be P, Q, NONE or NOT-RUN alone";
+            return Untestable(state, unclear, wrote, observation);
         }
+
+        string[] deviations = Sections.All(observation, "DEVIATIONS");
+        if (deviations.Any(SectionSays.Something))
+            return Untestable(state, "the member did not run it as written", $":\n{TextBlocks.Quoted(string.Join("\n\n", deviations))}", observation);
+        if (deviations.All(string.IsNullOrWhiteSpace))
+            state = Defect(state, "the member that ran the test wrote no DEVIATIONS section, so that it ran as written is not said");
 
         bool pKills = OutcomeMap.PKills(chosen.Outcome) is true;
         TestOutcome outcome = said is ["NONE"] ? TestOutcome.Inconclusive
@@ -158,9 +169,10 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
     // What the member wrote under its verdict word.
     private static string Reason(string? section) => string.Join(' ', (section ?? "").Trim().Split('\n').Skip(1).Select(line => line.Trim()));
 
-    private static DiagnosisState Untestable(DiagnosisState state, string why, string? seen = null)
+    // `why` is the program's own words, and goes to the ledger; `said`, the member's, goes to the person only.
+    private static DiagnosisState Untestable(DiagnosisState state, string why, string said = "", string? seen = null)
     {
-        return Ask(Defect(state with { Why = why, Seen = seen }, $"a test gave no result: {why.Split('\n')[0]}"), PauseKind.TestFailed);
+        return Ask(Defect(state with { Why = why + said, Seen = seen }, $"a test gave no result: {why}"), PauseKind.TestFailed);
     }
 
     // The member that wrote the hypothesis is asked for another test of it, and nothing it is sent says that anybody chose it.
@@ -173,7 +185,7 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
 
         Pieces.Keep("test-wanted", Entry(chosen));
         string key = $"newtest-{state.Tries}";
-        CrewAnswer[] answers = await crew.RunAsync(key, [author], state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync(key, [author], Base(state), cancellationToken);
         Pieces.Replace(["test-wanted"], []);
         state = Tolerate(state, answers, Replacement);
         Require(key, answers, Replacement);
@@ -196,7 +208,7 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (writers.Length > 0)
         {
             string key = $"criteria-{state.Round}";
-            CrewAnswer[] answers = await crew.RunAsync(key, writers, state.Base, cancellationToken);
+            CrewAnswer[] answers = await crew.RunAsync(key, writers, Base(state), cancellationToken);
             state = Tolerate(state, answers, "acceptance-criteria");
             Require(key, answers, "acceptance-criteria");
         }
@@ -213,17 +225,15 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (context.Store.Result(key, builder.Name) is not null && await ChangeLostAsync(state, cancellationToken))
             context.Store.Discard(key, builder.Name);
 
-        CrewAnswer[] answers = await crew.RunAsync(key, [builder], state.Base, cancellationToken);
+        CrewAnswer[] answers = await crew.RunAsync(key, [builder], Base(state) with { Kept = true }, cancellationToken);
         if (answers[0].Result is null)
             throw new StepFailedException(answers[0].Status, answers[0].Failure ?? $"{builder.Name} gave no answer");
 
         string? check = Pieces.Find("map-check");
-        return Sections.FirstWord(check).ToUpperInvariant() switch
-        {
-            "HELD" => state with { Step = DiagnosisStep.Commit },
-            "WRONG" => Ask(Defect(state with { Why = check }, "the builder found the map wrong"), PauseKind.MapWrong),
-            _ => Ask(Defect(state with { Why = check }, $"{builder.Name} did not say whether the map held"), PauseKind.MapUnclear),
-        };
+        // Going on unasked takes a plain HELD: "HELD, except ..." is a question for the person. A WRONG with words after it asks anyway.
+        return Sections.LoneWord(check) == "HELD" ? state with { Step = DiagnosisStep.Commit }
+            : string.Equals(Sections.FirstWord(check), "WRONG", StringComparison.OrdinalIgnoreCase) ? Ask(Defect(state with { Why = check }, "the builder found the map wrong"), PauseKind.MapWrong)
+            : Ask(Defect(state with { Why = check }, $"{builder.Name} did not say whether the map held"), PauseKind.MapUnclear);
     }
 
     // A step of its own, so that what became of the change is saved before anybody who can fail is started.
@@ -232,14 +242,20 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (await ChangeLostAsync(state, cancellationToken))
             return BuildAgain(state);
         if ((await context.Tree.DiffAsync(cancellationToken)).Trim().Length == 0)
-            return End(Defect(state, "the builder changed nothing"), "the builder changed nothing");
+        {
+            bool ignored = (await context.Tree.IgnoredAsync(cancellationToken)).Length > 0;
+            string nothing = ignored ? "the builder changed no file that git tracks" : "the builder changed nothing";
+            return End(Defect(state, nothing), nothing);
+        }
 
         Hypothesis chosen = Chosen(state);
-        string statement = DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses);
+        string statement = DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses).ReplaceLineEndings(" ");
         (string? commit, string? failure, bool moved) = await context.Tree.CommitAsync(
             $"metaconcert {context.Folder.Id}: {(statement.Length <= 72 ? statement : $"{statement[..72]}...")}", cancellationToken);
         if (moved)
             state = Defect(state, "the copy's HEAD was not where the run left it: the change was committed on top of the commit the run started from");
+        // What the copy holds beyond the commit, or in its place: kept through the attack, and the person's afterwards.
+        state = state with { Left = await context.Tree.SnapshotAsync(cancellationToken) };
         if (failure is not null)
             return Defect(state with { CommitFailure = failure, Step = DiagnosisStep.Attack }, "the repository refused the commit, so the change is on no branch");
 
@@ -257,19 +273,19 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (await ChangeLostAsync(state, cancellationToken))
             return BuildAgain(state);
 
-        // Read from git, in the copy as committed: what the builder says it changed is not what is attacked.
-        await context.Tree.EnsureAsync(state.Commit, cancellationToken);
-        Pieces.Keep("diff", await context.Tree.DiffAsync(cancellationToken));
+        // Read from git: what the builder says it changed is not what is attacked.
+        CopyAt copy = AtAttack(state);
+        await crew.ReadyAsync(copy, agreed: false, cancellationToken);
+        Pieces.Keep("diff", state.Commit is { } commit
+            ? await context.Tree.DiffAsync(commit, cancellationToken)
+            : await context.Tree.DiffAsync(cancellationToken));
         MemberFile[] attackers = Members("attack");
         if (attackers.Length > 0)
         {
             string key = $"attack-{state.Round}";
-            CrewAnswer[] answers = await crew.RunAsync(key, attackers, state.Commit, cancellationToken);
+            CrewAnswer[] answers = await crew.RunAsync(key, attackers, copy, cancellationToken);
             state = Tolerate(state, answers, "findings");
             Require(key, answers, "findings");
-            // What the attack left in the copy goes, so that anything found there later is somebody's own.
-            if (state.Commit is not null)
-                await context.Tree.EnsureAsync(state.Commit, cancellationToken);
         }
 
         return End(state, DiagnosisState.Reconciled);
@@ -290,8 +306,14 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
     {
         progress("the copy holding the change is gone: building again");
         context.Store.Discard($"build-{state.Round}", Members("build")[0].Name);
-        return state with { Step = DiagnosisStep.Build, CommitFailure = null };
+        return state with { Step = DiagnosisStep.Build, CommitFailure = null, Left = null };
     }
+
+    /// <summary>The copy as every step before the build's commit has it: the commit the run started from.</summary>
+    public static CopyAt Base(DiagnosisState state) => new(state.Base);
+
+    /// <summary>The copy as the attack has it: the change, committed or not, with whatever the commit step left there.</summary>
+    public static CopyAt AtAttack(DiagnosisState state) => new(state.Commit ?? state.Base, state.Left);
 
     public static string Branch(string run) => $"metaconcert/{run}";
 
@@ -313,7 +335,8 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
     {
         foreach (CrewAnswer failed in answers.Where(answer => answer.Failure is not null))
         {
-            if (failed.Member.Produces.Contains(needed))
+            // One that was never started is no reason to stop: `continue` would find the same nothing for it.
+            if (failed.Member.Produces.Contains(needed) && !failed.NotStarted)
                 throw new StepFailedException(failed.Status, failed.Failure!);
             state = Defect(state, $"failed: {failed.Failure}");
         }
@@ -326,8 +349,12 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (Pieces.Find(piece) is not null)
             return;
 
+        // Nobody to ask again, so the run goes on without the piece.
+        string[] authors = [.. answers.Where(answer => answer.Member.Produces.Contains(piece) && !answer.NotStarted).Select(answer => answer.Member.Name)];
+        if (authors.Length == 0)
+            return;
+
         // An answer without the piece is no answer: it is dropped, so that `continue` asks for it again.
-        string[] authors = [.. answers.Where(answer => answer.Member.Produces.Contains(piece)).Select(answer => answer.Member.Name)];
         foreach (string author in authors)
             context.Store.Discard(key, author);
         throw new StepFailedException(RunStatus.Failed, $"{string.Join(", ", authors)} wrote no {piece}; `continue` asks again");
