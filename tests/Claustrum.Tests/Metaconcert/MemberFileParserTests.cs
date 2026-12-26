@@ -58,6 +58,18 @@ public sealed class MemberFileParserTests
     public void ASectionsLineMustMatchTheFile(string sections, string reason) =>
         Assert.Contains(reason, Assert.Throws<MetaconcertException>(() => TestMembers.Parse(sections: sections)).Message, StringComparison.Ordinal);
 
+    // Each name becomes a file, a folder or a mark in a message.
+    [Theory]
+    [InlineData("name: mc-test", "name: a/../../../outside", "'a/../../../outside' cannot be a name")]
+    [InlineData("produces:  findings", "produces:  Findings", "'Findings' cannot be a name")]
+    [InlineData("receives:  problem", "receives:  problem, ../idea", "'../idea' cannot be a name")]
+    [InlineData("never:     idea", "never:     idea\n    never:     reasons", "'never' is written twice")]
+    public void AFileWhoseNamesCannotBeUsedIsRefused(string stated, string instead, string reason) =>
+        Assert.Contains(
+            reason,
+            Assert.Throws<MetaconcertException>(() => MemberFileParser.Parse(TestMembers.Text().Replace(stated, instead, StringComparison.Ordinal), "x")).Message,
+            StringComparison.Ordinal);
+
     [Fact]
     public void AFileWithNoMembraneIsRefused() =>
         Assert.Contains(

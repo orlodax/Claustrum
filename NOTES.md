@@ -7670,8 +7670,10 @@ outside it and one to `.claude/settings.json` were refused.
 
 **Checked, not trusted.** claude 2.1.269 ignored a flag it did not know, so an old install would have started open without a word
 (2.1.358 exits 1 instead). `ClaudeSeal.Breach` therefore reads the run's own `init` line and Runner fails the run when it lists a
-tool beyond the seal, an MCP server, a plugin that is not built in, or a memory folder, and when there is no such line at all. It cannot
-see an instruction file directly: a CLAUDE.md is not listed there, so the plugins and the memory folder stand in for "safe mode was on".
+tool beyond the seal, an MCP server, a plugin that is not built in, a memory folder or a directory beside its own. A run proves nothing,
+and fails as well, when that line is absent, leaves one of those lists out, or comes from a claude older than 2.1.358: someone with no
+plugins and memory switched off would look sealed under a version that ignored every flag. It cannot see an instruction file directly: a
+CLAUDE.md is not listed there, so the plugins and the memory folder stand in for "safe mode was on".
 
 **What a seal does not cover.**
 - *The email address.* Claude Code tells every session the signed-in account's address, sealed or not, with an instruction not to pass
@@ -7683,7 +7685,9 @@ see an instruction file directly: a CLAUDE.md is not listed there, so the plugin
 
 **Who can seal.** `IBackend.CanSeal` is false by default and Runner refuses the run, so a backend nobody measured cannot run a member half
 open. `claude-console` is refused too: its `--settings` block was not measured together with these flags. Anything that would open the
-seal (an installed agent, user MCP servers, read dirs, a resumed session) is refused by name, not dropped in silence.
+seal or add to the brief (an installed agent, user MCP servers, read dirs, a resumed session, attached files, the worktree note, a
+report to fill in) is refused by name, not dropped in silence. A `claustrum-report` block in a sealed answer is text the member quoted: it
+is not read as a report, or a quoted `needs_input` would turn a finished run into a question.
 
 ## Metaconcert: members, pieces, and who sees what (2026-12-26)
 
@@ -7698,14 +7702,47 @@ that leaving out takes no discipline:
 - `PieceStore` files `quarantine`, `human-estimate` and `model-delta` in a folder of their own, by name, and `Find` does not look there.
 - `MemberFileParser` refuses a member that asks for one of those, that both receives and never receives a name, or whose tools a sealed
   start was not measured with. It does this before anything runs.
-- `OutputCutter` decides by headings only. A declared name opens its section at any heading level and as a bold line, because `## IDEA`
-  written for `### IDEA` would otherwise make the idea the last paragraph of the problem. An undeclared heading at the format's level goes
-  to nobody. A name written twice, or a code block left open, makes the answer unusable: guessing would be a judgement.
+- `OutputCutter` decides by headings only, and in doubt gives a passage to nobody (next section).
 - `CopyCheck` compares what is about to be sent with what is withheld. A passage of a held piece stops the member; one of a piece on its
   `never` list goes on the receipt, because two pieces cut from one source may share a fact ("forty people a week find the shop closed"
-  was in both the problem and the claims of the first live run). It finds copies and no paraphrase. A withheld *file* is not compared: the
-  pieces are cut from it.
+  was in both the problem and the claims of the first live run). Eight words in a row count, wherever lines, sentences and accents break.
+  Held pieces are compared with the files sent too; `never` texts are not, since the pieces are cut from the source and it would match
+  them all. A member that produces a held piece is not stopped by it: its input still holds the passage. The check finds no paraphrase,
+  reads a PDF or an image as noise, and counts a whole Thai or Khmer phrase as one word.
+- `PieceStore` replaces everything a member produces when that member answers again, and leaves none of it when the second run fails: half
+  of one split and half of another would reach a reader with nothing on its receipt. Filing and composing take one gate, so members that
+  run side by side see one answer or the other.
+- The marks around the pieces grow (`<problem-2>`) when a piece holds one of the contract's names as a tag, as a code fence grows.
+- A member with a shell needs a repository to work in, since its room would be two steps from the held pieces, and cannot run the git
+  commands that change history. It can still read any file the user can, the run folder included, if it goes looking: a shell has no
+  membrane. A person's own `roles.<name>.deny` is not applied to members yet.
 
 A file a member reads is copied into its room under the piece's name, since `why-we-should-sell-the-shop.md` tells a reader the idea. A run
 lives in `~/.claustrum/metaconcert/<run>/`, not in the job store, which keeps the last 200 jobs with their full text; `receipts.jsonl` holds names, sizes,
-hashes and counts and no text, so it can outlive the rest.
+hashes and counts and no text, so it can outlive the rest; a piece under 64 bytes has no hash, since `it` or `I1: human` can be guessed back
+from one. On Windows the folder is private only while the Claustrum home is inside the user profile, whose ACL it inherits.
+
+## How an answer is cut (2026-12-26)
+
+The first version knew six spellings of a heading and read every other line as text. An independent review answered as `mc-observer` with
+`**QUARANTINED** (withheld ...)`, the template's own heading in bold: the quarantine became the last lines of the brief, the next member got
+it, and both runs were a success. So a line is now one of three things (`SectionLine`), and the unknown ones fall on the safe side:
+
+| The line | Read as |
+|---|---|
+| a heading of any level, a bold line or an `<h3>` that is a declared name, numbered or with a remark in parentheses | the start of that section |
+| a declared name with something else: `**IDEA:** 1. x`, `IDEA: x`, `- **IDEA**`, `> ### IDEA`, `### IDEA - the proposal`; an undeclared heading of level 1-3 | nobody's text until the next sure start |
+| `Idea: a word for`, `#42 is open`, an undeclared heading of level 4 or below | text |
+
+Two exceptions keep ordinary talk from losing text: a name whose section belongs to the same piece (`- **Environment**: production` under
+OBSERVED), and one whose section is already written (`IDEA: no` under CHANGED), unless that section is a held one.
+
+Refused whole, with the reason and the cost on the receipt, because the structure itself is in doubt:
+- a section written twice;
+- a code block left open, or a sure heading inside one: either a quotation or fences that are not where they seem. Fences follow CommonMark,
+  list items and quotations included, and a line that opens with inline code is not one;
+- a piece with no section although a later one is there: its text is under a heading nobody recognised, so in the section above. For a held
+  piece any other section is enough. Pieces missing at the end are only reported (`NO IDEA` ends the splitter's answer, `CHANGED` is
+  written for a second split only), so a path must look at `Missing` before it starts a reader that relies on the split.
+
+What it cannot see is a member that writes the idea inside the problem in plain prose. That is the splitter's own LEAK CHECK, and a judgement.

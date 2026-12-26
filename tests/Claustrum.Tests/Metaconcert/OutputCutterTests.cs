@@ -4,7 +4,11 @@ namespace Claustrum.Tests.Metaconcert;
 
 public sealed class OutputCutterTests
 {
+    private const string Secret = "The secret.";
+
     private readonly MemberFile member = TestMembers.Splitting();
+    private readonly MemberFile dividing = TestMembers.Dividing();
+    private readonly MemberFile observer = MemberLibrary.Embedded().Members["mc-observer"];
 
     [Fact]
     public void EachPieceIsItsSectionCopiedAsItIs()
@@ -23,46 +27,141 @@ public sealed class OutputCutterTests
     [InlineData("## IDEA")]
     [InlineData("# Idea:")]
     [InlineData("###### idea")]
+    [InlineData("###IDEA")]
+    [InlineData("###\u00A0IDEA")]
+    [InlineData("\uFEFF### IDEA")]
+    [InlineData("### 4. IDEA")]
+    [InlineData("### \U0001F4A1 IDEA")]
     [InlineData("**IDEA**")]
     [InlineData("**Idea**:")]
+    [InlineData("**IDEA** (inferred)")]
+    [InlineData("**IDEA**.")]
+    [InlineData("**4. IDEA**")]
+    [InlineData("4. **IDEA**")]
+    [InlineData("***IDEA***")]
+    [InlineData("__IDEA__")]
+    [InlineData("<h3>IDEA</h3>")]
     [InlineData("### **IDEA** (three points)")]
     public void ADeclaredNameStartsItsSectionHoweverItIsWritten(string heading)
     {
-        CutOutput cut = OutputCutter.Cut(member, $"### PROBLEM\nThe need.\n{heading}\nThe secret.");
+        CutOutput cut = OutputCutter.Cut(dividing, $"### PROBLEM\nThe need.\n{heading}\n{Secret}\n### REASONS\nR1.");
 
         Assert.Equal("The need.", cut.Pieces["problem"]);
-        Assert.Equal("The secret.", cut.Pieces["idea"]);
+        Assert.Equal(Secret, cut.Pieces["idea"]);
+        Assert.Equal("R1.", cut.Pieces["reasons"]);
+    }
+
+    // These may be the section or may not: nobody gets the text, and nobody guesses.
+    [Theory]
+    [InlineData("**IDEA:** 1. ")]
+    [InlineData("IDEA: 1. ")]
+    [InlineData("IDEA - ")]
+    [InlineData("IDEA\n----\n")]
+    [InlineData("IDEA:\n")]
+    [InlineData("- **IDEA**\n")]
+    [InlineData("> ### IDEA\n")]
+    [InlineData("    ### IDEA\n")]
+    [InlineData("### IDEA - the proposal\n")]
+    [InlineData("#### IDEA - the proposal\n")]
+    [InlineData("### THE PROPOSAL\n")]
+    [InlineData("##THE PROPOSAL\n")]
+    public void ALineThatOnlyLooksLikeASectionSendsItsTextToNobody(string opening)
+    {
+        CutOutput cut = OutputCutter.Cut(dividing, $"### PROBLEM\nThe need.\n{opening}{Secret}\n### IDEA\nI1.");
+
+        Assert.Equal("The need.", cut.Pieces["problem"]);
+        Assert.Equal("I1.", cut.Pieces["idea"]);
+        Assert.Single(cut.Unrouted);
+    }
+
+    [Theory]
+    [InlineData("Idea: a word for what one has in mind.")]
+    [InlineData("Ideas are welcome.")]
+    [InlineData("- Reasons for leaving were not given.")]
+    [InlineData("#42 is still open.")]
+    [InlineData("**Problem 1**: the hours.")]
+    [InlineData("#### A detail")]
+    public void ALineOfProseStaysWhereItIs(string line) =>
+        Assert.Equal($"The need.\n{line}\nMore.", OutputCutter.Cut(dividing, $"### PROBLEM\nThe need.\n{line}\nMore.\n### IDEA\nI1.").Pieces["problem"]);
+
+    [Fact]
+    public void ASectionAlreadyWrittenCanBeTalkedAbout() =>
+        Assert.Equal(
+            "- PROBLEM: no\n- **IDEA:** yes\nREASONS: no",
+            OutputCutter.Cut(dividing, "### PROBLEM\na\n### IDEA\nb\n### REASONS\nc\n### CHANGED\n- PROBLEM: no\n- **IDEA:** yes\nREASONS: no").Pieces["changed"]);
+
+    // Every spelling of the held section, in the member whose neighbours go straight to the next reader.
+    [Theory]
+    [InlineData("**QUARANTINED** (withheld from all downstream members)\n")]
+    [InlineData("###QUARANTINED\n")]
+    [InlineData("**QUARANTINED:** ")]
+    [InlineData("QUARANTINED:\n")]
+    [InlineData("- **Quarantined**\n")]
+    [InlineData("#### What the reporter believes\n")]
+    [InlineData("What the reporter believes:\n")]
+    public void AHeldPassageIsNeverInTheBrief(string opening)
+    {
+        string answer = $"### OBSERVED\n- 500\n\n### CONSTRAINTS\n- none\n\n{opening}{Secret}\n\n### MISSING\n- logs";
+        CutOutput? cut = null;
+        MetaconcertException? refusal = null;
+        try
+        {
+            cut = OutputCutter.Cut(observer, answer);
+        }
+        catch (MetaconcertException stopped)
+        {
+            refusal = stopped;
+        }
+
+        Assert.True(refusal is not null || cut?.Pieces["quarantine"] == Secret, "neither refused nor set apart");
+        Assert.DoesNotContain(Secret, cut?.Pieces["symptom-brief"] ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnUndeclaredHeadingAtTheFormatsLevelGoesToNobody()
+    public void AHeldSectionWrittenOnceIsNotTalkedAboutAfterwards()
     {
-        CutOutput cut = OutputCutter.Cut(member, "### PROBLEM\nThe need.\n#### A detail\nKept.\n### SOLUTION\nThe secret.\n### IDEA\n1. x");
+        CutOutput cut = OutputCutter.Cut(observer, $"### OBSERVED\n- 500\n### QUARANTINED\nThe cache.\n### MISSING\n- logs\n**QUARANTINED:** {Secret}");
 
-        Assert.Equal("The need.\n#### A detail\nKept.", cut.Pieces["problem"]);
-        Assert.Equal(["SOLUTION"], cut.Unrouted);
-        Assert.DoesNotContain(cut.Pieces.Values, piece => piece.Contains("The secret.", StringComparison.Ordinal));
+        Assert.Equal("### OBSERVED\n- 500\n\n### MISSING\n- logs", cut.Pieces["symptom-brief"]);
+        Assert.Equal("The cache.", cut.Pieces["quarantine"]);
     }
 
-    [Fact]
-    public void AHeadingInsideACodeBlockIsText()
+    [Theory]
+    [InlineData("```npm start``` fails at night.\n```json\n{}\n```")]
+    [InlineData("- ```sh\n  a\n  ```\n- ```sh\n  b\n  ```")]
+    [InlineData("> ```\n> quoted\n> ```")]
+    [InlineData("~~~\n```\n~~~")]
+    [InlineData("````md\n```\n### Elsewhere\n````")]
+    [InlineData("```sh\n# install\n```")]
+    public void ACodeBlockDoesNotHideTheNextSection(string block)
     {
-        CutOutput cut = OutputCutter.Cut(member, "### PROBLEM\n```md\n### IDEA\nquoted\n```\nEnd.\n### IDEA\n1. x");
+        CutOutput cut = OutputCutter.Cut(dividing, $"### PROBLEM\n{block}\n### IDEA\n{Secret}\n### REASONS\nR1.");
 
-        Assert.Equal("```md\n### IDEA\nquoted\n```\nEnd.", cut.Pieces["problem"]);
-        Assert.Equal("1. x", cut.Pieces["idea"]);
+        Assert.Equal(block, cut.Pieces["problem"]);
+        Assert.Equal(Secret, cut.Pieces["idea"]);
     }
 
     [Theory]
     [InlineData("### PROBLEM\na\n### IDEA\nb\n### PROBLEM\nc", "wrote the section PROBLEM twice")]
-    [InlineData("### PROBLEM\n```\nopen\n### IDEA\nb", "left a code block open")]
-    [InlineData("### PROBLEM\n```\nopen\n```json\n### IDEA\nb", "left a code block open")]
+    [InlineData("### PROBLEM\n```\nopen\n", "left a code block open")]
+    [InlineData("### PROBLEM\n```\nopen\n### IDEA\nb\n```", "wrote the heading IDEA inside a code block")]
+    [InlineData("### PROBLEM\na\n#### The proposal\nb\n### REASONS\nc", "wrote REASONS and no section IDEA")]
     public void AnAnswerThatCannotBeCutForSureIsRefused(string answer, string reason) =>
-        Assert.Contains(reason, Assert.Throws<MetaconcertException>(() => OutputCutter.Cut(member, answer)).Message, StringComparison.Ordinal);
+        Assert.Contains(reason, Assert.Throws<MetaconcertException>(() => OutputCutter.Cut(dividing, answer)).Message, StringComparison.Ordinal);
+
+    // The splitter stops after IDEA when there is none, and writes CHANGED only for a second split.
+    [Fact]
+    public void WhatIsMissingAtTheEndIsReportedAndTheRestIsGood()
+    {
+        CutOutput cut = OutputCutter.Cut(dividing, "### PROBLEM\nx\n### IDEA\nNO IDEA");
+
+        Assert.Equal(["reasons", "changed"], cut.Missing);
+        Assert.Equal("NO IDEA", cut.Pieces["idea"]);
+    }
 
     [Fact]
-    public void APieceNobodyWroteIsReportedMissing() =>
-        Assert.Equal(["idea", "quarantine"], OutputCutter.Cut(member, "### PROBLEM\nx").Missing);
+    public void AMissingHeldSectionSpoilsTheWholeAnswer() =>
+        Assert.Contains("no section QUARANTINE", Assert.Throws<MetaconcertException>(() => OutputCutter.Cut(member, "### PROBLEM\nx\n### IDEA\ny")).Message, StringComparison.Ordinal);
 
     [Fact]
     public void AMemberWithOnePieceGivesItsWholeAnswer()
@@ -74,13 +173,36 @@ public sealed class OutputCutterTests
     }
 
     [Fact]
+    public void AMemberWithOnePieceAndASectionsLineGivesOnlyThose()
+    {
+        MemberFile one = TestMembers.Parse(sections: "findings = FINDINGS", output: "### FINDINGS\nx\n\n### PRIVATE\nx");
+
+        Assert.Equal("One.", OutputCutter.Cut(one, $"### FINDINGS\nOne.\n### PRIVATE\n{Secret}").Pieces["findings"]);
+    }
+
+    [Fact]
     public void ThePiecesOfSeveralSectionsKeepTheirHeadings()
     {
-        MemberFile observer = MemberLibrary.Embedded().Members["mc-observer"];
+        CutOutput cut = OutputCutter.Cut(observer, "### OBSERVED\n- 500\n- **Environment**: said to be production\n\n### QUARANTINED (withheld from all downstream members)\n**A. Reporter's own instinct**\nthe cache\n\n### MISSING\n- logs");
 
-        CutOutput cut = OutputCutter.Cut(observer, "### OBSERVED\n- 500\n\n### QUARANTINED (withheld from all downstream members)\n**A. Reporter's own instinct**\nthe cache\n\n### MISSING\n- logs");
-
-        Assert.Equal("### OBSERVED\n- 500\n\n### MISSING\n- logs", cut.Pieces["symptom-brief"]);
+        Assert.Equal("### OBSERVED\n- 500\n- **Environment**: said to be production\n\n### MISSING\n- logs", cut.Pieces["symptom-brief"]);
         Assert.Equal("**A. Reporter's own instinct**\nthe cache", cut.Pieces["quarantine"]);
+    }
+
+    // A hundred thousand characters that almost match: the answer is a model's, and a run must not hang on it.
+    [Theory]
+    [InlineData("- ")]
+    [InlineData("<")]
+    [InlineData("1. ")]
+    [InlineData("*")]
+    [InlineData("> ")]
+    public void ALineBuiltToBacktrackIsReadAtOnce(string part)
+    {
+        string line = string.Concat(Enumerable.Repeat(part, 100_000 / part.Length)) + "x";
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+
+        OutputCutter.Cut(dividing, $"### PROBLEM\n{line}\n### IDEA\nI1.");
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
     }
 }

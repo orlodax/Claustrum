@@ -1,20 +1,49 @@
 using System.Text.RegularExpressions;
+using Claustrum.Core.IO;
 
 namespace Claustrum.Metaconcert;
 
 // The pieces of one run, as files. A held one lands in its own folder by its name alone, and Find does not look there: whoever composes a
 // message has no way to ask for it. Only Held returns those, for the person, the ledger and the check on the way out.
+// Members run side by side in one folder, so every reading and writing takes the gate.
 internal sealed partial class PieceStore(string folder)
 {
     private readonly string routable = Path.Combine(folder, "pieces");
     private readonly string held = Path.Combine(folder, "held");
     private readonly string files = Path.Combine(folder, "files");
+    private readonly Lock gate = new();
+
+    /// <summary>Several readings as one: no member's answer is filed in the middle of them.</summary>
+    public T Together<T>(Func<T> readings)
+    {
+        lock (gate)
+            return readings();
+    }
 
     public void Keep(string name, string text)
     {
-        string home = HeldPieces.Contains(Checked(name)) ? held : routable;
-        Directory.CreateDirectory(home);
-        File.WriteAllText(Path.Combine(home, $"{name}.md"), text);
+        lock (gate)
+        {
+            Drop(name);
+            string home = HomeOf(name);
+            Directory.CreateDirectory(home);
+            AtomicFile.WriteAllText(Path.Combine(home, $"{name}.md"), text);
+        }
+    }
+
+    /// <summary>
+    /// What a member's run leaves of the pieces it produces: these and no other. One it did not write this time is gone, so nobody is
+    /// handed half of one answer and half of an earlier one.
+    /// </summary>
+    public void Replace(string[] produced, Dictionary<string, string> pieces)
+    {
+        lock (gate)
+        {
+            foreach (string name in produced)
+                Drop(name);
+            foreach ((string name, string text) in pieces)
+                Keep(name, text);
+        }
     }
 
     /// <summary>
@@ -22,30 +51,55 @@ internal sealed partial class PieceStore(string folder)
     /// </summary>
     public void KeepFile(string name, string path)
     {
-        if (HeldPieces.Contains(Checked(name)))
+        if (HeldPieces.Contains(PieceName.Checked(name)))
             throw new MetaconcertException($"{name} goes to no member, so it cannot be a file one reads");
 
-        Directory.CreateDirectory(files);
-        if (FindFile(name) is { } earlier)
-            File.Delete(earlier);
-        File.Copy(path, Path.Combine(files, name + Path.GetExtension(path)), overwrite: true);
+        lock (gate)
+        {
+            // Everything after the last dot of `collected. Rossi sells the shop` is no extension, and would go out with the path.
+            string extension = Path.GetExtension(path) is { } found && Extension().IsMatch(found) ? found : "";
+            Drop(name);
+            Directory.CreateDirectory(files);
+            File.Copy(path, Path.Combine(files, name + extension), overwrite: true);
+        }
     }
 
-    public string? Find(string name) => Read(routable, Checked(name));
+    public string? Find(string name)
+    {
+        string path = Path.Combine(routable, $"{PieceName.Checked(name)}.md");
+        lock (gate)
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
 
-    public string? FindFile(string name) =>
-        Directory.Exists(files) ? Directory.EnumerateFiles(files, $"{Checked(name)}.*").Append(Path.Combine(files, name)).FirstOrDefault(File.Exists) : null;
+    public string? FindFile(string name)
+    {
+        PieceName.Checked(name);
+        lock (gate)
+            return Directory.Exists(files)
+                ? Directory.EnumerateFiles(files).FirstOrDefault(path => Path.GetFileNameWithoutExtension(path) == name)
+                : null;
+    }
 
-    public Dictionary<string, string> Held() => Directory.Exists(held)
-        ? Directory.EnumerateFiles(held, "*.md").ToDictionary(path => Path.GetFileNameWithoutExtension(path), File.ReadAllText, StringComparer.Ordinal)
-        : [];
+    public Dictionary<string, string> Held()
+    {
+        lock (gate)
+            return Directory.Exists(held)
+                ? Directory.EnumerateFiles(held, "*.md").ToDictionary(path => Path.GetFileNameWithoutExtension(path), File.ReadAllText, StringComparer.Ordinal)
+                : [];
+    }
 
-    private static string? Read(string home, string name) => Path.Combine(home, $"{name}.md") is { } path && File.Exists(path) ? File.ReadAllText(path) : null;
+    // A name is one thing at a time: the text filed last or the file kept last.
+    private void Drop(string name)
+    {
+        string text = Path.Combine(HomeOf(name), $"{name}.md");
+        if (File.Exists(text))
+            File.Delete(text);
+        if (FindFile(name) is { } file)
+            File.Delete(file);
+    }
 
-    // The names come from member files, and one of them becomes a path.
-    private static string Checked(string name) =>
-        PieceName().IsMatch(name) ? name : throw new MetaconcertException($"'{name}' is not a piece name (lower-case letters, digits and hyphens)");
+    private string HomeOf(string name) => HeldPieces.Contains(PieceName.Checked(name)) ? held : routable;
 
-    [GeneratedRegex(@"^[a-z][a-z0-9-]*\z")]
-    private static partial Regex PieceName();
+    [GeneratedRegex(@"^\.[A-Za-z0-9]{1,5}\z")]
+    private static partial Regex Extension();
 }

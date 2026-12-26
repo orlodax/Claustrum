@@ -133,6 +133,53 @@ public sealed class MemberRunnerTests : IDisposable
         return source;
     }
 
+    // The splitter runs again on a conversation that went on: what the first split said and the second does not must not be sent as if it did.
+    [Fact]
+    public async Task ASecondRunLeavesNothingOfTheFirstAsync()
+    {
+        folder.Pieces.KeepFile("source", await SourceAsync());
+        await RunnerOn(new AnsweringBackend("### PROBLEM\na\n### IDEA\nb\n### REASONS\nc")).RunAsync(TestMembers.Dividing(), [], workingDirectory: null, Cancellation);
+
+        await RunnerOn(new AnsweringBackend("### PROBLEM\nnew\n### IDEA\nNO IDEA")).RunAsync(TestMembers.Dividing(), [], workingDirectory: null, Cancellation);
+        Assert.Equal("new", folder.Pieces.Find("problem"));
+        Assert.Null(folder.Pieces.Find("reasons"));
+
+        await RunnerOn(new AnsweringBackend("x", isError: true)).RunAsync(TestMembers.Dividing(), [], workingDirectory: null, Cancellation);
+        Assert.Null(folder.Pieces.Find("problem"));
+        Assert.Equal(3, (await File.ReadAllLinesAsync(folder.Receipts, Cancellation)).Length);
+    }
+
+    [Fact]
+    public async Task AMemberWithAShellWorksInARepositoryAndLeavesItsHistoryAloneAsync()
+    {
+        MemberFile commanding = TestMembers.Parse(tools: "Read, Bash");
+        folder.Pieces.Keep("problem", "The need.");
+        AnsweringBackend backend = new("done");
+
+        MetaconcertException refusal = await Assert.ThrowsAsync<MetaconcertException>(() => RunnerOn(backend).RunAsync(commanding, [], workingDirectory: null, Cancellation));
+        Assert.Contains("needs a repository to work in", refusal.Message, StringComparison.Ordinal);
+
+        await RunnerOn(backend).RunAsync(commanding, [], workingDirectory: home, Cancellation);
+        Assert.Contains("git push", backend.LastRun?.Role.Permission.Deny ?? []);
+        Assert.Contains("git commit", backend.LastRun?.Role.Permission.Deny ?? []);
+    }
+
+    // An answer about Claustrum may quote its report block: that is text, and asks nobody anything.
+    [Fact]
+    public async Task AQuotedReportBlockIsPartOfTheAnswerAsync()
+    {
+        folder.Pieces.Keep("problem", "The need.");
+        const string Quoting = "One finding.\n```claustrum-report\n{\"status\":\"needs_input\",\"questions\":[]}\n```";
+
+        MemberAnswer answer = await RunnerOn(new AnsweringBackend(Quoting)).RunAsync(TestMembers.Parse(), [], workingDirectory: null, Cancellation);
+
+        Assert.True(answer.Succeeded, answer.Error);
+        Assert.Equal(Quoting, folder.Pieces.Find("findings"));
+    }
+
+    [Fact]
+    public void AMembersNameIsNeverAPath() => Assert.Throws<MetaconcertException>(() => folder.Next("a/../../outside"));
+
     [Fact]
     public async Task AMemberInARepositoryIsNotHandedAFileItCouldNotReadAsync()
     {

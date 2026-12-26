@@ -13,6 +13,7 @@ internal sealed class RunFolder
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
+    private readonly Lock receiptsGate = new();
     private int started;
 
     private RunFolder(string id, string path)
@@ -50,7 +51,7 @@ internal sealed class RunFolder
     /// </summary>
     public (JobPaths Job, string Room) Next(string member)
     {
-        string name = $"{Interlocked.Increment(ref started):00}-{member}";
+        string name = $"{Interlocked.Increment(ref started):00}-{PieceName.Checked(member)}";
         string job = System.IO.Path.Combine(Path, "jobs", name);
         string room = System.IO.Path.Combine(Path, "rooms", name);
         Directory.CreateDirectory(job);
@@ -58,7 +59,13 @@ internal sealed class RunFolder
         return (JobDirectory.PathsIn(name, job), room);
     }
 
-    // Windows has no mode to set: the folder inherits the user profile's ACL.
+    public void AddReceipt(string line)
+    {
+        lock (receiptsGate)
+            File.AppendAllText(Receipts, line + "\n");
+    }
+
+    // Windows has no mode to set: the folder inherits its parent's ACL, which is the owner's only while the home is inside the user profile.
     private static void CreateOwnerOnly(string path)
     {
         if (OperatingSystem.IsWindows())

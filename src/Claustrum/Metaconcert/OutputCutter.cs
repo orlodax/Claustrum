@@ -3,21 +3,29 @@ using System.Text.RegularExpressions;
 
 namespace Claustrum.Metaconcert;
 
-/// <summary>What a member's answer became: its pieces, the ones it did not write, and the headings that belong to no piece.</summary>
+/// <summary>What a member's answer became: its pieces, the ones it did not write, and the headings whose text went to nobody.</summary>
 internal sealed record CutOutput(Dictionary<string, string> Pieces, string[] Missing, string[] Unrouted);
 
-// Cuts an answer at its headings and copies what is between them, byte for byte. When in doubt a passage goes to nobody: text under a
-// heading that belongs to no piece, or before the first one, is only ever in the raw answer. A name written twice is refused, not merged:
-// which of the two is the piece is a judgement, and guessing wrong hands a reader what it must not see.
+// Cuts an answer at its headings and copies what is between them, byte for byte. When in doubt a passage goes to nobody, and an answer
+// whose structure is in doubt is refused whole: guessing wrong hands a reader what it must not see (NOTES.md "How an answer is cut").
 internal static partial class OutputCutter
 {
     public static CutOutput Cut(MemberFile member, string answer)
     {
-        // One piece is the whole answer: there is nothing to keep apart.
-        if (member.Produces is [string only])
-            return new CutOutput(answer.Trim().Length > 0 ? new Dictionary<string, string>(StringComparer.Ordinal) { [only] = answer.Trim() } : [], answer.Trim().Length > 0 ? [] : [only], []);
+        // No sections: the one piece is the whole answer, and there is nothing to keep apart.
+        if (member.Sections.Count == 0)
+        {
+            string whole = answer.Trim();
+            string only = member.Produces[0];
+            return whole.Length > 0
+                ? new CutOutput(new Dictionary<string, string>(StringComparer.Ordinal) { [only] = whole }, [], [])
+                : new CutOutput([], [only], []);
+        }
 
-        Dictionary<string, string> sections = SectionsIn(member, answer);
+        List<string> unrouted = [];
+        Dictionary<string, string> sections = SectionsIn(member, answer, unrouted);
+        RefuseGaps(member, sections);
+
         Dictionary<string, string> pieces = new(StringComparer.Ordinal);
         foreach ((string piece, string[] names) in member.Sections)
         {
@@ -29,11 +37,11 @@ internal static partial class OutputCutter
             pieces[piece] = names.Length == 1 ? sections[present[0]] : string.Join("\n\n", present.Select(name => $"### {name}\n{sections[name]}"));
         }
 
-        HashSet<string> routed = [.. member.Sections.Values.SelectMany(names => names)];
-        return new CutOutput(pieces, [.. member.Produces.Where(name => !pieces.ContainsKey(name))], [.. sections.Keys.Where(name => !routed.Contains(name))]);
+        unrouted.AddRange(sections.Keys.Where(name => PieceOf(member, name) is null));
+        return new CutOutput(pieces, [.. member.Produces.Where(name => !pieces.ContainsKey(name))], [.. unrouted]);
     }
 
-    private static Dictionary<string, string> SectionsIn(MemberFile member, string answer)
+    private static Dictionary<string, string> SectionsIn(MemberFile member, string answer, List<string> unrouted)
     {
         Dictionary<string, string> sections = new(StringComparer.Ordinal);
         string? current = null;
@@ -42,22 +50,34 @@ internal static partial class OutputCutter
 
         foreach (string line in answer.ReplaceLineEndings("\n").Split('\n'))
         {
-            if (Fence().Match(line) is { Success: true } mark)
+            SectionLine? start = SectionLine.Read(member.Headings, line);
+            if (fence is not null)
             {
-                string found = mark.Groups["fence"].Value;
-                bool closes = fence is not null && found.StartsWith(fence, StringComparison.Ordinal) && mark.Groups["info"].Value.Trim().Length == 0;
-                fence = fence is null ? found : closes ? null : fence;
+                // Quoted, or the fences are not where they seem: only the member knows.
+                if (start is { Sure: true } && !IsMention(start.Name))
+                    throw new MetaconcertException($"{member.Name} wrote the heading {start.Name} inside a code block, so it cannot be told whether its section starts there");
+                if (FenceEnd().Match(line) is { Success: true } end && end.Groups["fence"].Value.StartsWith(fence, StringComparison.Ordinal))
+                    fence = null;
+                start = null;
+            }
+            else if (FenceStart().Match(line) is { Success: true } opened)
+            {
+                fence = opened.Groups["fence"].Value;
+                start = null;
             }
 
-            if (fence is null && HeadingIn(member, line) is { } name)
+            if (start is null || (!start.Sure && !start.AtFormatLevel && IsMention(start.Name)))
             {
-                Close();
-                if (sections.ContainsKey(name))
-                    throw new MetaconcertException($"{member.Name} wrote the section {name} twice, so it cannot be told which one is the piece");
-                current = name;
-            }
-            else
                 text.Append(line).Append('\n');
+                continue;
+            }
+
+            Close();
+            if (start.Sure && sections.ContainsKey(start.Name))
+                throw new MetaconcertException($"{member.Name} wrote the section {start.Name} twice, so it cannot be told which one is the piece");
+            if (!start.Sure)
+                unrouted.Add(start.Name);
+            current = start.Sure ? start.Name : null;
         }
 
         // Everything after a fence left open looks like quoted text, the next sections' headings included.
@@ -73,23 +93,42 @@ internal static partial class OutputCutter
                 sections[current] = text.ToString().Trim('\n');
             text.Clear();
         }
+
+        // Talk about a section and not its start: what follows stays in the same piece anyway, or that section is already written ("IDEA: no"
+        // under CHANGED). A held one is never only mentioned.
+        bool IsMention(string name)
+        {
+            string? piece = PieceOf(member, name);
+            return name == current
+                || (piece is not null && current is not null && piece == PieceOf(member, current))
+                || (sections.ContainsKey(name) && !(piece is not null && HeldPieces.Contains(piece)));
+        }
     }
 
-    // A declared name starts its section at any heading level and as a bold line of its own: a model that writes `## IDEA` for `### IDEA` must
-    // not have the idea read as part of the section above. A name nobody declared starts one only at the format's own level or higher.
-    private static string? HeadingIn(MemberFile member, string line)
+    // A piece whose section is nowhere, although the format puts it before one that is there, was written under a heading nobody recognised: its
+    // text is in the section above. For a held piece any other section is enough. One missing at the end is a member that stopped there.
+    private static void RefuseGaps(MemberFile member, Dictionary<string, string> sections)
     {
-        Match match = HeadingLine().Match(line);
-        if (!match.Success)
-            return null;
+        foreach ((string piece, string[] names) in member.Sections)
+        {
+            int place = names.Select(name => Array.IndexOf(member.Headings, name)).Where(index => index >= 0).DefaultIfEmpty(int.MaxValue).Min();
+            if (place == int.MaxValue || names.Any(sections.ContainsKey))
+                continue;
 
-        string name = SectionName.Normalise(match.Groups["name"].Value);
-        return member.Headings.Contains(name, StringComparer.Ordinal) || match.Groups["marks"].Value.Length is > 0 and <= 3 ? name : null;
+            string? written = member.Sections.Values.SelectMany(others => others)
+                .FirstOrDefault(name => sections.ContainsKey(name) && (HeldPieces.Contains(piece) || Array.IndexOf(member.Headings, name) > place));
+            if (written is not null)
+                throw new MetaconcertException($"{member.Name} wrote {written} and no section {member.Headings[place]}, whose text may be under another heading");
+        }
     }
 
-    [GeneratedRegex(@"^ {0,3}(?:(?<marks>#{1,6})[ \t]+(?<name>.+?)|\*\*(?<name>[^*]+)\*\*:?)[ \t]*$")]
-    private static partial Regex HeadingLine();
+    private static string? PieceOf(MemberFile member, string section) =>
+        member.Sections.Where(entry => entry.Value.Contains(section, StringComparer.Ordinal)).Select(entry => entry.Key).FirstOrDefault();
 
-    [GeneratedRegex(@"^ {0,3}(?<fence>`{3,}|~{3,})(?<info>.*)$")]
-    private static partial Regex Fence();
+    // CommonMark's fences, which a list item or a quotation may hold too. Backticks after the opening ones make it inline code.
+    [GeneratedRegex(@"^[ \t]*(?>(?:(?:[-+*>]|[0-9]{1,9}[.)])[ \t]*)*)(?<fence>`{3,}(?=[^`]*$)|~{3,})")]
+    private static partial Regex FenceStart();
+
+    [GeneratedRegex(@"^[ \t>]*(?<fence>`{3,}|~{3,})[ \t]*$")]
+    private static partial Regex FenceEnd();
 }
