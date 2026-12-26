@@ -474,7 +474,7 @@ can come a day later or from another shell. The answers, by the question:
 |---|---|
 | start: the members, what is missing, what is not committed | `--go [--hunch <text>] [--estimate <text>]`, `--stop` |
 | which hypothesis to test | `--test <n\|none>`, with `--same-as <n\|none>` when you named a suspicion or the report held one; `--stop` |
-| there is no result of the test, or it does not say | `--go` (without evidence), `--another-test`, `--choose-again`, `--stop` |
+| there is no result of the test, or it does not say | `--as-written` (when its member says it changed something), `--go` (without evidence), `--another-test`, `--choose-again`, `--stop` |
 | a message would repeat words of something kept from the members | `--go` (send it), `--stop` |
 | the last stop before files change | `--go [--answers <text> \| --answers-file <file>]`, `--stop` |
 | the builder found the map wrong | `--go` (draw it again and choose again), `--stop` |
@@ -487,7 +487,8 @@ keeps the value off that list and no more: such a member runs as you and can rea
 A test that rules the hypothesis out brings you back to the choice with the ones left. A test counts as run only when it was run as written and
 the answer says plainly what it matched: `P`, `Q` or `NONE` alone on the first line under `BRANCH MATCHED`, and nothing but `none` under
 `DEVIATIONS`; a full stop, backticks or bold around either word change nothing, other words do. Anything else is no result, the question shows
-what the member wrote, and with no test run the verdict is `unresolved`; an answer with
+what the member wrote, and where that is a change that leaves the test what it was (it timed the command) you can count the result with
+`--as-written`; you say that knowing the result, and the ledger notes it. With no test run the verdict is `unresolved`; an answer with
 no `DEVIATIONS` section counts, and the report says the section was missing. Where the hypothesis stands you are shown what was observed.
 `--another-test` is offered when the member that wrote the hypothesis takes `test-wanted` in its file, as the built-in one does: no words are added
 to a member's prompt.

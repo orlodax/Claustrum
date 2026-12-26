@@ -81,6 +81,9 @@ internal sealed record DiagnosisState
     /// <summary>What the member that ran the test observed, for the question about a test that gave no result.</summary>
     public string? Seen { get; init; }
 
+    /// <summary>The result of a test its member says it changed, which counts only if the person says so.</summary>
+    public TestRun? Doubted { get; init; }
+
     /// <summary>Codes a ranking names and no readable entry carries.</summary>
     public string[] Unread { get; init; } = [];
 

@@ -89,7 +89,9 @@ remove.
 Command, outcome map, and any blinding, quoted verbatim.
 
 ### DEVIATIONS
-Anything you had to change to make it run, or "none".
+`none` and nothing else when the command itself ran exactly as received. Timing it,
+reading its exit code, capturing its output and looking around before or after are not
+changes: they go under RAW OBSERVATION. Otherwise what you changed, verbatim, and why.
 
 ### RAW OBSERVATION
 Command, exit code, stdout, stderr, measurements. No commentary in this section.

@@ -157,6 +157,8 @@ public sealed class DiagnosisCliTests : IDisposable
 
         Assert.Matches(there, shown.Stdout);
         Assert.Contains("--discard-change", shown.Stdout, StringComparison.Ordinal);
+        // One command to go on: the plain one would be refused.
+        Assert.DoesNotContain($"continue {id}\n", shown.Stdout.ReplaceLineEndings("\n") + "\n", StringComparison.Ordinal);
         Assert.True(refused.ExitCode != 0, refused.Stdout + refused.Stderr);
         Assert.Matches(there, refused.Stdout + refused.Stderr);
         Assert.Contains("--discard-change", refused.Stdout + refused.Stderr, StringComparison.Ordinal);

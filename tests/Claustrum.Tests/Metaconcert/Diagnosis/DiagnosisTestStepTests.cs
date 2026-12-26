@@ -79,6 +79,50 @@ public sealed class DiagnosisTestStepTests : IDisposable
         Assert.Contains("Who was right: unresolved", done.Text, StringComparison.Ordinal);
     }
 
+    // Seen live 2026-12-26: a member that only timed the command says so in a sentence, and only a person can tell that from a changed test.
+    [Theory]
+    [InlineData("P")]
+    [InlineData("Q")]
+    [InlineData("NONE")]
+    public async Task ATestOnlyWrappedCountsWhenThePersonSaysSoAsync(string branch)
+    {
+        (TestOutcome outcome, PauseKind next) = branch switch
+        {
+            "P" => (TestOutcome.Stood, PauseKind.Questions),
+            "Q" => (TestOutcome.Died, PauseKind.Choose),
+            _ => (TestOutcome.Inconclusive, PauseKind.Inconclusive),
+        };
+        run.Crew.Answers["mc-falsify"] = [$"### DEVIATIONS\nNone to the command, prefixed with `time`.\n\n### BRANCH MATCHED\n{branch}\nbecause\n"];
+        await run.ToTheChoiceAsync();
+        DiagnosisOutcome asked = await run.AnswerAsync(answer => answer with { Test = "1", SameAs = "2" });
+        run.AssertWaitsOn(PauseKind.TestFailed, asked);
+        Assert.Contains("--as-written", asked.Text, StringComparison.Ordinal);
+        Assert.Contains($"then the hypothesis {DiagnosisText.Said(outcome)}", asked.Text, StringComparison.Ordinal);
+
+        DiagnosisOutcome after = await run.AnswerAsync(answer => answer with { AsWritten = true });
+
+        run.AssertWaitsOn(next, after);
+        Assert.Equal(outcome, run.State().Tests.Single().Outcome);
+        Assert.Null(run.State().Doubted);
+        Assert.Contains(run.State().Defects, defect => defect.Contains("with its result in view", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("### DEVIATIONS\nnone\n\n### BRANCH MATCHED\nP or Q\n")]
+    [InlineData("### DEVIATIONS\nran it with bash\n\n### BRANCH MATCHED\nNOT-RUN\nno shell\n")]
+    public async Task WithoutAPlainAnswerThereIsNoResultToCountAsync(string observation)
+    {
+        run.Crew.Answers["mc-falsify"] = [observation];
+        await run.ToTheChoiceAsync();
+        DiagnosisOutcome asked = await run.AnswerAsync(answer => answer with { Test = "1", SameAs = "2" });
+        Assert.DoesNotContain("--as-written", asked.Text, StringComparison.Ordinal);
+
+        MetaconcertException refused = await Assert.ThrowsAsync<MetaconcertException>(() => run.AnswerAsync(answer => answer with { AsWritten = true }));
+
+        Assert.Contains("takes exactly one of", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(run.State().Tests);
+    }
+
     [Theory]
     [InlineData("None.", "P.")]
     [InlineData("**none**", "`P`")]
