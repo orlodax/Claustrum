@@ -7703,7 +7703,8 @@ that leaving out takes no discipline:
 - `MessageComposer` walks the member's own `receives`. It has no parameter for a sentence of the caller's.
 - `PieceStore` files `quarantine`, `human-estimate` and `model-delta` in a folder of their own, by name, and `Find` does not look there.
 - `MemberFileParser` refuses a member that asks for one of those, that both receives and never receives a name, or whose tools a sealed
-  start was not measured with. It does this before anything runs.
+  start was not measured with. It does this before anything runs. An `effort` line in its frontmatter goes to the backend as is; an unknown
+  word is refused. The reader of the whole text needs it: at the default it answered in 22 seconds and reported eight things.
 - `OutputCutter` decides by headings only, and in doubt gives a passage to nobody (next section).
 - `CopyCheck` compares what is about to be sent with what is withheld. A passage of a held piece stops the member; one of a piece on its
   `never` list goes on the receipt, because two pieces cut from one source may share a fact ("forty people a week find the shop closed"

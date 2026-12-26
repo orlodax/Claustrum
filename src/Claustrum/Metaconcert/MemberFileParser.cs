@@ -9,6 +9,8 @@ internal static partial class MemberFileParser
     // What a sealed start was measured with (NOTES.md "A sealed start"). A tool that starts agents, loads skills or reaches a server is not here.
     private static readonly string[] sealableTools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "WebSearch", "WebFetch"];
 
+    private static readonly string[] efforts = ["low", "medium", "high", "xhigh", "max"];
+
     public static MemberFile Parse(string text, string origin)
     {
         string normalised = text.ReplaceLineEndings("\n");
@@ -36,7 +38,10 @@ internal static partial class MemberFileParser
             Never: Names(Required(contract, "never", origin)),
             Produces: produces,
             Headings: headings,
-            Sections: SectionsOf(contract.GetValueOrDefault("sections"), produces, headings, origin));
+            Sections: SectionsOf(contract.GetValueOrDefault("sections"), produces, headings, origin))
+        {
+            Effort = header.GetValueOrDefault("effort") ?? "",
+        };
 
         RefuseBrokenContract(member, origin);
         return member;
@@ -46,6 +51,9 @@ internal static partial class MemberFileParser
     {
         if (member.Produces.Length == 0)
             throw new MetaconcertException($"{origin}: 'produces' names nothing");
+
+        if (member.Effort.Length > 0 && !efforts.Contains(member.Effort, StringComparer.Ordinal))
+            throw new MetaconcertException($"{origin}: effort '{member.Effort}' is none of {string.Join(", ", efforts)}");
 
         // Each of these becomes a path or a mark in a message.
         string[] unusable = [.. new[] { member.Name }.Concat(member.Receives).Concat(member.Never).Concat(member.Produces).Where(name => !PieceName.IsValid(name))];

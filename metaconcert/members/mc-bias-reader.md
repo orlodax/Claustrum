@@ -55,7 +55,7 @@ worthless. A text with no marks is a normal, useful result.
 
 A stated preference, a decision that is the author's to take, a guess labelled as
 a guess, and informal wording are not biases. Mark the text, never the person: no
-"you tend to". At most five marks, each of its three sentences under 25 words. With `new-from`, quote only from that turn on;
+"you tend to". At most four marks, each of its three sentences under 25 words. With `new-from`, quote only from that turn on;
 the earlier turns are context.
 
 Your findings are shown to the human word for word. Write them in `language`, in

@@ -9,9 +9,9 @@ model: sonnet
 
     phase:     build
     domain:    code
-    receives:  decision, system-map, acceptance-criteria
+    receives:  decision, system-map, acceptance-criteria, conventions
     never:     deliberation, rejected-hypotheses, quarantine
-    produces:  diff, model-delta
+    produces:  diff, map-check, model-delta
     model:     sonnet
 
 The director parses this block to build the run plan. It is the contract. If
@@ -51,6 +51,11 @@ the end of your output, or "none".
 
 ### CHANGES
 | File | Lines | What changed | Which criterion it serves |
+
+### MAP CHECK
+On the first line one word: `HELD`, or `WRONG` if the map contradicts the code in a
+way the decision rests on and you stopped. Under it, the contradiction with its
+file:line, or "none".
 
 ### MODEL-DELTA
 How the map differs from reality now that you have read and modified the code:

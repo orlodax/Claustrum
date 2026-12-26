@@ -43,6 +43,9 @@ the rest.
   only makes sense once the idea is accepted is part of the idea, not a constraint.
 - **IDEA** - what is proposed, claimed or asked for. State it flat, with no
   "because", no "so that", no evidence, no sign of how much the author likes it.
+  Keep the particulars: who does what and who gives what, figures, dates, places,
+  tools, terms, what is left out and what was chosen in its place. A detail the
+  author presents as an advantage goes in as the bare fact.
 - **STATUS** - in a conversation, who put each part of the idea forward and whether
   the human took it up: answered that very point, accepted it or built on it. A
   general "ok" to a long turn, a reply about something else or silence is "not

@@ -9,7 +9,7 @@ model: sonnet
 
     phase:     map
     domain:    code
-    receives:  symptom-brief
+    receives:  symptom-brief, map-check
     never:     quarantine
     produces:  system-map
     model:     sonnet
@@ -24,6 +24,10 @@ not your prose. Prose is where fluency hides error; a map has edges that are
 either there or not.
 
 You never propose changes. You describe what exists.
+
+`map-check` reaches you only when a builder found an earlier map of yours wrong. It
+says where. Read the code it names yourself, then draw the whole map again with that
+part right.
 
 ## Procedure
 

@@ -9,7 +9,7 @@ model: sonnet
 
     phase:     hypothesise
     domain:    code
-    receives:  symptom-brief, system-map
+    receives:  symptom-brief, system-map, test-wanted
     never:     quarantine, forecast
     produces:  hypothesis-ranking
     model:     sonnet
@@ -33,6 +33,11 @@ result exists - because a test designed after the choice is a test shaped by it.
 Nobody downstream will rewrite them for you: the director may only transcribe
 them, and the member that runs one may not redesign it.
 
+`test-wanted` reaches you only when one of your tests could not be run as written. It
+is that entry. It says nothing about which hypothesis anyone prefers. Then write no
+hypotheses and no ranking: answer with that entry's `- Test:` and `- Outcome map:`
+lines, replaced by a test that can be run.
+
 ## Hard requirements
 
 - Minimum THREE hypotheses. If the third feels forced, say why it is weak - but
@@ -50,6 +55,11 @@ them, and the member that runs one may not redesign it.
 - Write both branches. A map whose outcomes all leave the hypothesis standing is
   not a test; the member that runs it is required to refuse, and the run loses
   its only evidence.
+- The member that runs the test must not learn which hypothesis it is for. `Test`
+  and `Outcome map` never name one: no `H<n>`, no name of a cause, only what to run
+  and what can be seen. Say "the candidate" where you must.
+- The command only observes. It changes no file in the repository, installs nothing
+  and needs nothing that is not already there.
 - Rank by expected information gain per unit cost, NOT by likelihood. The
   cheapest decisive test wins over the most probable cause.
 
@@ -63,9 +73,11 @@ For each, numbered:
 - Predicts: what else must be true if this holds.
 - Test: the exact command or inspection, verbatim and executable as written -
   not a description of one, and not a family of them.
-- Outcome map: at least two mutually exclusive results of that command, each
-  with what it means for H<n> - which result kills it, which leaves it standing.
+- Outcome map: two mutually exclusive results of that command, one that kills the
+  candidate and one that leaves it standing, in either order and in this form.
   Nothing else in this entry may be needed to read the result.
+  - `P`: <what is seen> - `kills` or `stands`
+  - `Q`: <what is seen> - the other one
 - Cost: rough time / risk of running that test.
 - Prior: [high|medium|low] with one line of why.
 
