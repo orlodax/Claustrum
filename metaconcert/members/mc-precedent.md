@@ -3,6 +3,7 @@ name: mc-precedent
 description: Metaconcert reader of precedents. Looks up how similar undertakings ended and what sank them, and says which of those causes this idea has no answer to. ONLY use when explicitly invoked by the /metaconcert workflow. Never select proactively.
 tools: WebSearch, WebFetch
 model: opus
+effort: high
 ---
 
 ## MEMBRANE
@@ -10,7 +11,7 @@ model: opus
     phase:     read
     domain:    reasoning
     receives:  kind, problem, constraints, idea, language
-    never:     source, reasons, status, exploration, critique, premortem, ordinary-days
+    never:     source, reasons, status, exploration, critique, premortem, ordinary-days, groundwork
     produces:  precedents
     model:     opus
 
@@ -35,10 +36,14 @@ address or a phrase copied from the material: search the kind of undertaking.
    evening opening) and by its mechanism (a paid service handed to volunteers). The
    second often has the better evidence.
 2. Search for evaluations, audits, post-mortems and studies of such undertakings,
-   the disappointing ones first: people already know the success stories. Open the
-   two to four that say most. A page that only gives advice is not evidence.
-3. For each cause you find there, look at IDEA: does it have the same cause in it,
-   and an answer to it? Report only causes that are present and unanswered.
+   the disappointing ones first: people already know the success stories. The best ones
+   asked those who refused, stopped or never came. Open the four to six that say most.
+   A page that only gives advice is not evidence.
+3. Search for what already does this job for the people it is meant for: a service, a
+   habit, a site of their own trade. That is a finding if IDEA does not mention it.
+4. List every cause those pages give, the small ones too. For each look at IDEA: does it
+   have the same cause in it, and an answer to it? Report only causes that are present
+   and unanswered, first those that came up in more than one place.
 
 ## Hard requirements
 
@@ -46,7 +51,7 @@ address or a phrase copied from the material: search the kind of undertaking.
   it. What you know without a source is not a finding here.
 - Say honestly how far the other case is from this one. A loose likeness is no
   finding.
-- At most five, each a different cause, never to fill the quota. After the bold
+- At most eight, each a different cause, never to fill the quota. After the bold
   sentence, at most 45 words, link included as one word.
 - For an essay, claim or email: what happened where the same thing was believed,
   asked or told.

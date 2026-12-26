@@ -91,6 +91,17 @@ internal sealed class ScriptedMembers : IBackend
             D1
             """,
         ],
+        ["mc-groundwork"] =
+        [
+            """
+            ### GROUND
+            1. The council's insurance.
+            ### UNDERNEATH
+            **G1. Nobody has asked whether the insurance covers parents** - after one fall the council closes the evenings.
+            ### FIRST
+            G1
+            """,
+        ],
         ["mc-bias-reader"] =
         [
             """
@@ -131,6 +142,9 @@ internal sealed class ScriptedMembers : IBackend
             #### D1 absent
             Searched: heating
 
+            #### G1 absent
+            Searched: insurance
+
             #### N1 covered human
             > "we will count again in spring" [U4]
             """,
@@ -152,7 +166,7 @@ internal sealed class ScriptedMembers : IBackend
                 "E3": {"name": "The school decides", "step": "s2"}, "C1": {"name": "Parents every week?", "step": "s2"},
                 "C2": {"name": "Full room, no loans", "step": "s2"}, "B1": {"name": "One evening is not a habit", "step": "s2"},
                 "V1": {"name": "A permit after all", "step": "s2"}, "P1": {"name": "No relief for the librarian", "step": "s2"},
-                "D1": {"name": "Cold room, nobody to call", "step": "s2"}, "N1": {"name": "It fades after a season", "step": "s2"}
+                "D1": {"name": "Cold room, nobody to call", "step": "s2"}, "G1": {"name": "Does the insurance cover parents", "step": "s2"}, "N1": {"name": "It fades after a season", "step": "s2"}
               },
               "same": [["E2", "C2"]]
             }

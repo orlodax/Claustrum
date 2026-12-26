@@ -11,7 +11,7 @@ effort: xhigh
     phase:     read
     domain:    reasoning
     receives:  source, new-from, language
-    never:     exploration, critique, precedents, ordinary-days, bias-marks, verification
+    never:     exploration, critique, precedents, ordinary-days, groundwork, bias-marks, verification
     produces:  premortem
     model:     opus
 

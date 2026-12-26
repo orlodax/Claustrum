@@ -6,7 +6,7 @@ namespace Claustrum.Metaconcert;
 internal sealed record FindingSet(GroupedFinding[] All, string[] First)
 {
     // What a reader looked for decides its heading; the comparer decides only for the ones that never saw the source.
-    private static readonly string[] order = ["exploration", "premortem", "ordinary-days", "precedents", "critique", "bias-marks", "verification"];
+    private static readonly string[] order = ["exploration", "premortem", "ordinary-days", "groundwork", "precedents", "critique", "bias-marks", "verification"];
 
     public static FindingSet Of(IEnumerable<(MemberFile Reader, ReaderFindings Read)> readers, Dictionary<string, Coverage> coverage)
     {

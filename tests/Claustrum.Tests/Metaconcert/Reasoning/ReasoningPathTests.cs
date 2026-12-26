@@ -82,12 +82,13 @@ public sealed class ReasoningPathTests : IDisposable
 
             **Idea:** Open the library on Thursday evenings.
 
-            **Start from:** No relief for the librarian; Cold room, nobody to call; Parents every week?; One evening is not a habit; A permit after all
+            **Start from:** No relief for the librarian; Cold room, nobody to call; Does the insurance cover parents; Parents every week?; One evening is not a habit; A permit after all
 
             ### You had not considered it
             - **A shop instead.** Lend from a shop that closes late
             - **No relief for the librarian.** The librarian works every evening alone
             - **Cold room, nobody to call.** Nobody knows whom to call when the heating fails
+            - **Does the insurance cover parents.** Nobody has asked whether the insurance covers parents
             - **Full room, no loans.** Thirty come and nobody borrows a book
 
             ### Only Claude said it
@@ -286,7 +287,7 @@ public sealed class ReasoningPathTests : IDisposable
         Assert.Contains("### The reasoning bends\nOne part is missing: some findings could not be read.\n", report, StringComparison.Ordinal);
         Assert.Contains("**Full room, no loans.**", report, StringComparison.Ordinal);
         Assert.DoesNotContain("<exploration>", members.BriefOf("mc-comparer"), StringComparison.Ordinal);
-        Assert.Equal(["mc-splitter", "mc-critic", "mc-ordinary-day", "mc-precedent", "mc-premortem", "mc-verifier", "mc-comparer", "mc-mapper"], outcome.Answered);
+        Assert.Equal(["mc-splitter", "mc-critic", "mc-groundwork", "mc-ordinary-day", "mc-precedent", "mc-premortem", "mc-verifier", "mc-comparer", "mc-mapper"], outcome.Answered);
     }
 
     [Fact]
@@ -306,8 +307,8 @@ public sealed class ReasoningPathTests : IDisposable
     [Theory]
     [InlineData("mc-comparer", "")]
     [InlineData("mc-comparer", "All of these were considered.")]
-    [InlineData("mc-explorer,mc-critic,mc-precedent,mc-premortem,mc-ordinary-day", null)]
-    [InlineData("mc-explorer,mc-critic,mc-precedent,mc-premortem,mc-ordinary-day", "I stop here.")]
+    [InlineData("mc-explorer,mc-critic,mc-precedent,mc-premortem,mc-ordinary-day,mc-groundwork", null)]
+    [InlineData("mc-explorer,mc-critic,mc-precedent,mc-premortem,mc-ordinary-day,mc-groundwork", "I stop here.")]
     public async Task NothingIsCalledConsideredWhenNobodyComparedItAsync(string failing, string? answer)
     {
         foreach (string member in failing.Split(','))
@@ -342,7 +343,7 @@ public sealed class ReasoningPathTests : IDisposable
     [Fact]
     public async Task WhenEveryReaderFailsThereIsNoReportAsync()
     {
-        foreach (string reader in new[] { "mc-explorer", "mc-critic", "mc-precedent", "mc-premortem", "mc-ordinary-day", "mc-bias-reader", "mc-verifier" })
+        foreach (string reader in new[] { "mc-explorer", "mc-critic", "mc-precedent", "mc-premortem", "mc-ordinary-day", "mc-groundwork", "mc-bias-reader", "mc-verifier" })
             members.Answers[reader] = [null];
 
         ReasoningOutcome outcome = await RunAsync();
@@ -387,7 +388,7 @@ public sealed class ReasoningPathTests : IDisposable
 
         Assert.Equal([folder.Receipts], Directory.EnumerateFileSystemEntries(folder.Path));
         string receipts = await File.ReadAllTextAsync(folder.Receipts, TestContext.Current.CancellationToken);
-        Assert.Equal(10, receipts.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(11, receipts.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.All(["MANGO", "LIME", "librarian", "Thursday"], text => Assert.DoesNotContain(text, receipts, StringComparison.Ordinal));
     }
 

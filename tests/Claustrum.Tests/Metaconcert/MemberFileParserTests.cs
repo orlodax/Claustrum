@@ -12,7 +12,7 @@ public sealed class MemberFileParserTests
         Assert.Equal(
         [
             "mc-adversary", "mc-bias-reader", "mc-builder", "mc-cartographer", "mc-comparer", "mc-critic", "mc-diagnostician", "mc-explorer",
-            "mc-falsify", "mc-historian", "mc-mapper", "mc-observer", "mc-oracle", "mc-ordinary-day", "mc-precedent", "mc-premortem", "mc-signature", "mc-splitter", "mc-verifier",
+            "mc-falsify", "mc-groundwork", "mc-historian", "mc-mapper", "mc-observer", "mc-oracle", "mc-ordinary-day", "mc-precedent", "mc-premortem", "mc-signature", "mc-splitter", "mc-verifier",
         ], library.Members.Keys.Order(StringComparer.Ordinal));
         Assert.Matches("^metaconcert [0-9a-f]{40}$", library.Origin);
         Assert.All(library.Members.Values, member => Assert.Contains("## MEMBRANE", member.SystemPrompt, StringComparison.Ordinal));

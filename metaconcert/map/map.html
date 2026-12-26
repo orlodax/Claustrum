@@ -74,7 +74,13 @@ a{color:var(--g);text-underline-offset:3px}
 .marks button{border:1px solid var(--line-hi);padding:3px 10px;color:var(--g)}
 .marks button:hover{background:var(--g-dim)}
 .marks button[aria-pressed=true]{background:var(--g);color:#031008;border-color:var(--g)}
-.hide{display:none!important}
+.hide,.later{display:none!important}
+.more{align-self:flex-start;padding:5px 9px;font-size:.93rem;color:var(--g);--c:var(--line-hi)}
+.left .more{align-self:flex-end}
+.more:hover span{text-decoration:underline;text-underline-offset:3px}
+.open .same{margin:18px 0 6px;color:var(--quiet)}
+.open details{margin-left:-9px}
+.open details summary{flex-direction:row;text-align:left}
 
 .notes{max-width:80ch;margin:44px auto 0}
 .notes h2{font-size:1rem;line-height:1.4;font-weight:700;color:var(--ink-hi);margin:28px 0 6px}
@@ -114,12 +120,12 @@ a{color:var(--g);text-underline-offset:3px}
 const D = JSON.parse(document.getElementById('data').textContent);
 const T = {
   it: {start:'Parti da qui', open:`Proposta di ${D.agent}, a cui non hai risposto`, taken:`Proposta di ${D.agent}, che hai ripreso`,
-    you:'Tu', Left:'Che cosa resta', Searched:'Parole cercate', same:'Lo stesso punto, da due lettori che non si vedevano',
+    you:'Tu', Left:'Che cosa resta', Searched:'Parole cercate', same:'Lo stesso punto, da altri lettori che non vedevano questo.', from:n=>`da ${n} lettori`, more:n=>`altri ${n}`,
     sameNote:'Sono modelli simili, quindi conta poco e non è una prova.',
     marks:['Non l\'avevo visto','Lo sapevo già','Fuori tema'], changed:'Mi ha fatto cambiare qualcosa', count:n=>n===1?'1 rilievo segnato':n+' rilievi segnati',
     copy:`Copia per ${D.agent}`, copied:'Copiato: incollalo nella chat', byHand:'Copia questo testo e incollalo nella chat:', head:'I miei segni sulla mappa'},
   en: {start:'Start here', open:`${D.agent}'s proposal, which you did not answer`, taken:`${D.agent}'s proposal, which you took up`,
-    you:'You', Left:'What is left', Searched:'Words searched', same:'The same point, from two readers who could not see each other',
+    you:'You', Left:'What is left', Searched:'Words searched', same:'The same point, from other readers who could not see this one.', from:n=>`from ${n} readers`, more:n=>`${n} more`,
     sameNote:'They are similar models, so it counts for a little and proves nothing.',
     marks:['I had not seen it','I knew it','Beside the point'], changed:'It changed something', count:n=>n===1?'1 finding marked':n+' findings marked',
     copy:`Copy for ${D.agent}`, copied:'Copied: paste it in the chat', byHand:'Copy this text and paste it in the chat:', head:'My marks on the map'},
@@ -168,12 +174,24 @@ function body(box, text) {
   }
 }
 
-const marks = {};
+const marks = {}, all = Object.keys(D.items);
+const also = {}; // the finding shown -> the ones that make the same point on the same side of the map, folded into it
+const rank = id => [D.first.includes(id) ? 0 : 1, -(also[id]?.length || 0), [...LEFT, ...RIGHT].indexOf(D.items[id].group), all.indexOf(id)];
+const byRank = (a, b) => { const x = rank(a), y = rank(b), i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : x[i] - y[i]; };
+[LEFT, RIGHT].forEach(side => {
+  const on = all.filter(k => side.includes(D.items[k].group)), set = Object.fromEntries(on.map(k => [k, [k]]));
+  D.same.forEach(([a, b]) => { if (set[a] && set[b] && set[a] !== set[b]) { set[a].push(...set[b]); set[b].forEach(k => { set[k] = set[a]; }); } });
+  new Set(Object.values(set)).forEach(ids => { if (ids.length > 1) { ids.sort(byRank); also[ids[0]] = ids.slice(1); } });
+});
+const folded = new Set(Object.values(also).flat());
+
 function finding(id) {
   const f = D.items[id], d = $('details'); d.id = id; d.dataset.group = f.group;
   d.style.setProperty('--c', `var(--${f.group === 'covered' ? 'other' : f.group})`);
   const s = $('summary'), n = $('span', 'name', f.name);
-  if (D.first.includes(id)) { d.classList.add('first'); n.append($('span', 'tag', T.start)); }
+  const start = D.first.includes(id), more = also[id] || [];
+  if (start) d.classList.add('first');
+  if (start || more.length) n.append($('span', 'tag', [start && T.start, more.length && T.from(more.length + 1)].filter(Boolean).join(', ')));
   s.append(sign(f.group === 'covered' ? 'touched' : f.group), n); d.append(s);
   const o = $('div', 'open'); o.append(inline($('p', 'claim'), f.claim));
   body(o, f.text); body(o, f.proof);
@@ -188,7 +206,9 @@ function finding(id) {
     };
     row.append(b);
   });
-  o.append(row); d.append(o); return d;
+  o.append(row);
+  if (more.length) { o.append($('p', 'same', `${T.same} ${T.sameNote}`)); more.forEach(k => o.append(finding(k))); }
+  d.append(o); return d;
 }
 function bar() {
   const box = document.getElementById('bar'), used = Object.entries(marks).filter(([, m]) => m.what != null || m.changed);
@@ -216,20 +236,22 @@ document.title = D.title;
 })(document.getElementById('title'), D.title);
 document.getElementById('idea').textContent = D.idea;
 if (D.notes.length) document.getElementById('idea').after($('p', 'gap', D.notes.join(' ')));
-const all = Object.keys(D.items), field = document.getElementById('field');
-const partner = {}; D.same.forEach(([a, b]) => { partner[b] = a; });
-const order = (groups, step) => {
-  const ids = all.filter(k => D.items[k].step === step && groups.includes(D.items[k].group))
-    .sort((a, b) => groups.indexOf(D.items[a].group) - groups.indexOf(D.items[b].group));
-  for (const k of [...ids]) if (partner[k] && ids.includes(partner[k])) { ids.splice(ids.indexOf(k), 1); ids.splice(ids.indexOf(partner[k]) + 1, 0, k); }
-  return ids;
-};
+const field = document.getElementById('field'), FEW = 6;
+const order = (groups, step) => all.filter(k => D.items[k].step === step && groups.includes(D.items[k].group) && !folded.has(k)).sort(byRank);
+function fill(side, ids) { // the first few of a step, and the others when asked for
+  const rest = ids.length > FEW + 1 ? ids.slice(FEW) : [];
+  ids.forEach(k => { const d = finding(k); if (rest.includes(k)) d.classList.add('later'); side.append(d); });
+  if (!rest.length) return;
+  const b = $('button', 'more'); b.type = 'button'; b.append($('span', '', T.more(rest.length)));
+  b.onclick = () => { const next = side.querySelector('.later summary'); side.querySelectorAll('.later').forEach(d => d.classList.remove('later')); b.remove(); wire(); next.focus(); };
+  side.append(b);
+}
 
 const legend = document.getElementById('legend');
 [[T.left, LEFT], [T.right, RIGHT]].forEach(([title, groups]) => {
   const col = $('div'); col.append($('h2', '', title)); const set = $('div', 'set');
   groups.forEach(g => {
-    const n = all.filter(k => D.items[k].group === g).length; if ((g === 'other' || g === 'agent') && !n) return;
+    const n = all.filter(k => D.items[k].group === g && !folded.has(k)).length; if ((g === 'other' || g === 'agent') && !n) return;
     const b = $('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'true'); b.style.setProperty('--c', `var(--${g})`);
     b.append(sign(g), `${T[g]} (${n})`);
     b.onclick = () => {
@@ -248,15 +270,11 @@ const rows = D.steps.map(step => {
   const row = $('div', 'row'), L = $('div', 'side left'), R = $('div', 'side right'), S = $('div', 'step');
   S.append($('h3', '', step.name), $('p', '', step.text));
   if (step.who !== 'human') { S.classList.toggle('unanswered', step.who !== 'agent'); S.append($('p', 'by', step.who === 'agent' ? T.taken : T.open)); }
-  left.forEach(k => L.append(finding(k))); right.forEach(k => R.append(finding(k)));
+  fill(L, left); fill(R, right);
   row.append(L, S, R); field.append(row); return {S, L, R, W};
 });
 
 const notes = document.getElementById('notes'), done = all.filter(k => D.items[k].group === 'covered');
-if (D.same.length) {
-  notes.append($('h2', '', T.same));
-  D.same.forEach(([a, b]) => notes.append($('p', '', `«${D.items[a].name}», «${D.items[b].name}». ${T.sameNote}`)));
-}
 if (done.length) { notes.append($('h2', '', T.covered)); done.forEach(k => notes.append(finding(k))); }
 
 let fresh = true;
@@ -270,7 +288,7 @@ function wire() {
     : boxes.slice(1).map((b, i) => `M${mid} ${boxes[i].b} V${b.t}`).join('');
   out += `<path class="thread${fresh ? ' draw' : ''}" pathLength="1" d="${d}"/>`; fresh = false;
   rows.forEach(({S, L, R}, i) => {
-    const b = boxes[i], shown = side => [...side.children].filter(f => !f.classList.contains('hide'));
+    const b = boxes[i], shown = side => [...side.children].filter(f => !f.classList.contains('hide') && !f.classList.contains('later'));
     const tree = (list, x, from, tip) => { // one rail beside the step, one branch per finding
       if (!list.length) return;
       const ys = list.map(f => px(at(f.firstChild).y));
