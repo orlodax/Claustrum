@@ -284,7 +284,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
                 }
             }
 
-            ExtractedReport extracted = ReportExtractor.Extract(parsed.FinalMessage);
+            // A sealed role was never told of report blocks: one in its answer is quoted from what it read, and asks nobody anything.
+            ExtractedReport extracted = role.Sealed is null ? ReportExtractor.Extract(parsed.FinalMessage) : new ExtractedReport(null, ReportStatus.Missing, []);
             DetectedIssues detected = DetectIssues(backend, outcome.Stdout, role.Permission, extracted.Report, request.Cwd, options.ReadDirs);
             RunStatus status = DetermineStatus(outcome, parsed);
 
@@ -437,6 +438,12 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             openings.Add("read dirs");
         if (request.ResumeSession is { Length: > 0 })
             openings.Add("an earlier session");
+        if (request.AttachFiles.Length > 0)
+            openings.Add("attached files");
+        if (options.Worktree is not null)
+            openings.Add("a note about its worktree");
+        if (role.HasReport)
+            openings.Add("a report to fill in");
 
         return openings.Count == 0 ? null : $"a sealed role cannot be given {string.Join(" or ", openings)}";
     }

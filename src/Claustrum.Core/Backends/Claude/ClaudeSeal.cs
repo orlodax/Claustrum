@@ -13,6 +13,11 @@ internal static class ClaudeSeal
 {
     private const string BuiltinPlugin = "@builtin";
 
+    // An older one may not know a flag above, and one that ignored it would list little that gives it away.
+    private static readonly Version firstMeasured = new(2, 1, 358);
+
+    private static readonly string[] provingLists = ["tools", "mcp_servers", "plugins"];
+
     public static string[] Args(ResolvedRun run, SealedStart seal)
     {
         string tools = string.Join(',', seal.Tools);
@@ -41,12 +46,13 @@ internal static class ClaudeSeal
 
     /// <summary>
     /// What the run's own `init` line lists beyond the seal, or null. An old claude ignored a flag it did not know (2.1.269) and would have
-    /// started open without a word, so the line is read rather than the flags trusted; no such line at all is a breach too.
+    /// started open without a word, so the line is read rather than the flags trusted. No such line, one from a claude older than the first
+    /// measured, or one that leaves a list out is a breach too.
     /// </summary>
     public static string? Breach(string stdout, SealedStart seal)
     {
         List<string> found = [];
-        bool declared = false;
+        string? unproven = "claude did not say what it loaded";
         foreach (string line in stdout.Split('\n'))
         {
             if (!line.Contains("\"init\"", StringComparison.Ordinal))
@@ -59,12 +65,14 @@ internal static class ClaudeSeal
                 if (Text(root, "type") != "system" || Text(root, "subtype") != "init")
                     continue;
 
-                declared = true;
+                unproven = Unproven(root);
                 Add(found, "tools", Names(root, "tools").Except(seal.Tools));
                 Add(found, "MCP servers", Names(root, "mcp_servers"));
                 Add(found, "plugins", Plugins(root));
                 if (root.TryGetProperty("memory_paths", out JsonElement memory) && memory.ValueKind == JsonValueKind.Object && memory.EnumerateObject().Any())
                     found.Add("the user's memory");
+                if (Items(root, "additional_directories").Length > 0)
+                    found.Add("directories beside its own");
             }
             catch (JsonException)
             {
@@ -72,9 +80,19 @@ internal static class ClaudeSeal
             }
         }
 
-        return !declared ? "the seal is not proven: claude did not say what it loaded"
-            : found.Count > 0 ? $"the seal did not hold: claude also loaded {string.Join("; ", found)}"
+        return found.Count > 0 ? $"the seal did not hold: claude also loaded {string.Join("; ", found)}"
+            : unproven is not null ? $"the seal is not proven: {unproven}"
             : null;
+    }
+
+    private static string? Unproven(JsonElement root)
+    {
+        string stated = Text(root, "claude_code_version") ?? "";
+        if (!Version.TryParse(stated.Split('-', '+')[0], out Version? version) || version < firstMeasured)
+            return $"claude {(stated.Length > 0 ? stated : "of an unknown version")} is not known to seal, {firstMeasured} is";
+
+        string[] unsaid = [.. provingLists.Where(list => !root.TryGetProperty(list, out JsonElement value) || value.ValueKind != JsonValueKind.Array)];
+        return unsaid.Length == 0 ? null : $"claude did not list its {string.Join(", ", unsaid)}";
     }
 
     private static void Add(List<string> found, string what, IEnumerable<string> names)

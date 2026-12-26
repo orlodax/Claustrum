@@ -39,13 +39,15 @@ public sealed class RunnerSealTests : IDisposable
     private static readonly ResolvedRole sealedRole = new(
         "mc-x", "system prompt", "scripted", "opus", "", new PermissionPolicy(PermissionLevel.ReadOnly, []), Blind: false, HasReport: false, Sealed: new SealedStart(["Read"]));
 
-    private async Task<RunResult> RunAsync(SealingBackend backend, ResolvedRole? role = null, string? resume = null, string[]? readDirs = null)
+    private async Task<RunResult> RunAsync(SealingBackend backend, ResolvedRole? role = null, string? resume = null, string[]? readDirs = null, string[]? attached = null)
     {
         HomeRedirectPlatform platform = new(homeDir);
         Runner runner = new(platform, new BackendRegistry([backend]), new ProcessRunner(platform));
         RunRequest request = new(
             Role: "mc-x", Brief: "only this", BriefFile: null, Cwd: cwd, Backend: null, Model: null, Effort: null,
-            Permission: null, BudgetUsd: null, Timeout: null, ResumeSession: resume, AttachFiles: [], Env: [], Stream: false);
+            Permission: null, BudgetUsd: null, Timeout: null, ResumeSession: resume, AttachFiles: attached ?? [], Env: [], Stream: false);
+        foreach (string path in attached ?? [])
+            await File.WriteAllTextAsync(path, "x", TestContext.Current.CancellationToken);
         return await runner.RunAsync(request, role ?? sealedRole, new RunOptions(DiffByteCapBytes: 0, ReadDirs: readDirs), TestContext.Current.CancellationToken);
     }
 
@@ -81,6 +83,17 @@ public sealed class RunnerSealTests : IDisposable
 
         Assert.Equal(RunStatus.Failed, result.Status);
         Assert.Equal("a sealed role cannot be given an installed agent or the user's MCP servers or read dirs or an earlier session", result.Error);
+        Assert.Null(backend.LastRun);
+    }
+
+    [Fact]
+    public async Task WhatWouldAddToTheBriefIsRefusedTooAsync()
+    {
+        SealingBackend backend = new(canSeal: true, breach: null);
+
+        RunResult result = await RunAsync(backend, sealedRole with { HasReport = true }, attached: [Path.Combine(cwd, "a.md")]);
+
+        Assert.Equal("a sealed role cannot be given attached files or a report to fill in", result.Error);
         Assert.Null(backend.LastRun);
     }
 

@@ -6,46 +6,106 @@ namespace Claustrum.Metaconcert;
 internal sealed record CopiedPassage(string Withheld, string SentIn, int Words);
 
 // The check on the way out. It finds copies, not paraphrases: a sentence that gives the answer away in other words passes, and the
-// receipt must not be read as saying otherwise. Case, punctuation and line breaks are ignored.
+// receipt must not be read as saying otherwise. Case, accents, punctuation and line breaks are ignored.
 internal static partial class CopyCheck
 {
     // Eight words in a row are not a coincidence between two texts about the same thing; a shorter sentence counts only when copied whole.
     private const int Window = 8;
     private const int ShortestSentence = 5;
 
+    // How many places of one window are measured. More only make the reported length less exact, never a copy missed.
+    private const int PlacesPerWindow = 16;
+
+    // string.Normalize does nothing under InvariantGlobalization, so an accent is dropped however it is written.
+    private const string Accented = "àáâãäåèéêëìíîïòóôõöùúûüýÿçñ";
+    private const string Plain = "aaaaaaeeeeiiiiooooouuuuyycn";
+
     public static CopiedPassage? Find(string withheldName, string withheld, string sentName, string sent)
     {
-        string haystack = Spaced(Words(sent));
-        int longest = Sentence().Split(withheld).Select(sentence => LongestCopy(Words(sentence), haystack)).DefaultIfEmpty(0).Max();
+        string[] shown = Words(sent);
+        int longest = Math.Max(LongestRun(Words(withheld), shown), LongestSentence(withheld, shown));
         return longest == 0 ? null : new CopiedPassage(withheldName, sentName, longest);
     }
 
-    private static int LongestCopy(string[] words, string haystack)
+    private static int LongestRun(string[] hidden, string[] shown)
     {
-        if (words.Length < ShortestSentence)
-            return 0;
-        if (words.Length < Window)
-            return haystack.Contains(Spaced(words), StringComparison.Ordinal) ? words.Length : 0;
+        Dictionary<string, List<int>> places = new(StringComparer.Ordinal);
+        for (int at = 0; at + Window <= shown.Length; at++)
+        {
+            string window = Joined(shown, at, Window);
+            if (!places.TryGetValue(window, out List<int>? found))
+                places[window] = found = [];
+            if (found.Count < PlacesPerWindow)
+                found.Add(at);
+        }
 
         int longest = 0;
-        for (int start = 0; start + Window <= words.Length; start++)
+        for (int start = 0; start + Window <= hidden.Length; start++)
         {
-            int length = Math.Max(Window, longest + 1);
-            while (start + length <= words.Length && haystack.Contains(Spaced(words[start..(start + length)]), StringComparison.Ordinal))
-                longest = length++;
+            foreach (int at in places.GetValueOrDefault(Joined(hidden, start, Window)) ?? [])
+            {
+                int length = Window;
+                int room = Math.Min(hidden.Length - start, shown.Length - at);
+
+                // Followed to its end only from its first word and only if it could be the longest: two equal texts must not cost their length squared.
+                if (room > longest && (start == 0 || at == 0 || hidden[start - 1] != shown[at - 1]))
+                    while (length < room && hidden[start + length] == shown[at + length])
+                        length++;
+                longest = Math.Max(longest, WordCount(hidden.AsSpan(start, length)));
+            }
+        }
+
+        return longest >= Window ? longest : 0;
+    }
+
+    private static int LongestSentence(string withheld, string[] shown)
+    {
+        // A line break ends a list item and does not end a wrapped sentence, so both readings are tried.
+        IEnumerable<IGrouping<int, string[]>> byLength = Line().Split(withheld).Concat(Paragraph().Split(withheld))
+            .Select(Words)
+            .Where(words => WordCount(words) is >= ShortestSentence and < Window)
+            .GroupBy(words => words.Length);
+
+        int longest = 0;
+        foreach (IGrouping<int, string[]> sentences in byLength)
+        {
+            HashSet<string> present = [.. Enumerable.Range(0, Math.Max(0, shown.Length - sentences.Key + 1)).Select(at => Joined(shown, at, sentences.Key))];
+            foreach (string[] words in sentences.Where(words => present.Contains(Joined(words, 0, words.Length))))
+                longest = Math.Max(longest, WordCount(words));
         }
 
         return longest;
     }
 
-    private static string Spaced(string[] words) => $" {string.Join(' ', words)} ";
+    private static string Joined(string[] words, int start, int count) => string.Join(' ', words, start, count);
 
-    private static string[] Words(string text) => [.. Word().Matches(text).Select(match => match.Value.ToLowerInvariant())];
+    // Chinese and Japanese are written without spaces: each sign is an entry of its own, and two of them count as a word.
+    private static int WordCount(ReadOnlySpan<string> words)
+    {
+        int halves = 0;
+        foreach (string word in words)
+            halves += word.Length == 1 && Sign().IsMatch(word) ? 1 : 2;
+        return halves / 2;
+    }
 
-    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static string[] Words(string text) => [.. Word().Matches(text).Select(match => Folded(match.Value))];
+
+    private static string Folded(string word) => string.Concat(Mark().Replace(word, "").ToLowerInvariant().Select(letter =>
+        Accented.IndexOf(letter, StringComparison.Ordinal) is >= 0 and int at ? Plain[at] : letter));
+
+    [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]|(?:(?![\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}])[\p{L}\p{N}\p{M}])+")]
     private static partial Regex Word();
 
+    [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]")]
+    private static partial Regex Sign();
+
+    [GeneratedRegex(@"\p{M}")]
+    private static partial Regex Mark();
+
     // Quotation marks end a sentence too: a quoted hunch is one, whatever is said around it.
-    [GeneratedRegex(@"[\n.;:!?""“”«»()]+")]
-    private static partial Regex Sentence();
+    [GeneratedRegex(@"[\n.;:!?""“”«»()。！？；：「」『』]+")]
+    private static partial Regex Line();
+
+    [GeneratedRegex(@"\n\s*\n|[.;:!?""“”«»()。！？；：「」『』]+")]
+    private static partial Regex Paragraph();
 }

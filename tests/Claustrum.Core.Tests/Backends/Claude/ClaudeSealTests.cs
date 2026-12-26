@@ -9,7 +9,7 @@ public sealed class ClaudeSealTests
 {
     // The `init` lines of Claude Code 2.1.358 (recorded 2026-12-26), cut to the fields the check reads; names of the machine's own plugins replaced.
     private const string SealedInit = /*lang=json,strict*/
-        """{"type":"system","subtype":"init","tools":["Glob","Read"],"mcp_servers":[],"permissionMode":"dontAsk","plugins":[{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"}]}""";
+        """{"type":"system","subtype":"init","claude_code_version":"2.1.358","tools":["Glob","Read"],"mcp_servers":[],"permissionMode":"dontAsk","plugins":[{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"}],"additional_directories":[]}""";
 
     private const string OpenInit = /*lang=json,strict*/
         """{"type":"system","subtype":"init","tools":["Task","Bash","Read"],"mcp_servers":[{"name":"mail","status":"connected"}],"permissionMode":"plan","plugins":[{"name":"cc-plugin-privacy","source":"cc-plugin-privacy@builtin"},{"name":"notes","source":"notes@synced"}],"memory_paths":{"auto":"/home/u/memory/"}}""";
@@ -86,4 +86,24 @@ public sealed class ClaudeSealTests
         foreach (string stdout in new[] { "", Result, SealedInit[..60], Quoted })
             Assert.Equal("the seal is not proven: claude did not say what it loaded", backend.SealBreach(stdout, new SealedStart([])));
     }
+
+    [Theory]
+    [InlineData("\"claude_code_version\":\"2.1.358\"", "\"claude_code_version\":\"2.1.269\"", "claude 2.1.269 is not known to seal, 2.1.358 is")]
+    [InlineData("\"claude_code_version\":\"2.1.358\",", "", "claude of an unknown version is not known to seal, 2.1.358 is")]
+    [InlineData("\"mcp_servers\":[],", "", "claude did not list its mcp_servers")]
+    [InlineData("\"tools\":[\"Glob\",\"Read\"],", "", "claude did not list its tools")]
+    public void AnInitLineThatLeavesSomethingOutProvesNothing(string stated, string instead, string reason) =>
+        Assert.Equal($"the seal is not proven: {reason}", backend.SealBreach(SealedInit.Replace(stated, instead, StringComparison.Ordinal), new SealedStart(["Read", "Glob"])));
+
+    [Theory]
+    [InlineData("2.1.400")]
+    [InlineData("3.0.0-beta.1")]
+    public void ALaterClaudeIsTakenAtItsWord(string version) =>
+        Assert.Null(backend.SealBreach(SealedInit.Replace("2.1.358", version, StringComparison.Ordinal), new SealedStart(["Read", "Glob"])));
+
+    [Fact]
+    public void ADirectoryBesideItsOwnIsABreach() =>
+        Assert.Equal(
+            "the seal did not hold: claude also loaded directories beside its own",
+            backend.SealBreach(SealedInit.Replace("\"additional_directories\":[]", "\"additional_directories\":[\"/home/u\"]", StringComparison.Ordinal), new SealedStart(["Read", "Glob"])));
 }

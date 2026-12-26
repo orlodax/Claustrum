@@ -13,25 +13,21 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
     // The one backend whose start is sealed and measured; Runner refuses any other for a sealed role.
     private const string Backend = "claude";
 
-    private readonly Lock receiptsGate = new();
+    // A member with a shell reads and runs; what the repository's history looks like afterwards is the person's business (the members' own
+    // CONTRACT PRECEDENCE says so too, and this does not depend on their keeping to it).
+    private static readonly string[] versionControl =
+        ["git push", "git commit", "git checkout", "git switch", "git reset", "git restore", "git stash", "git clean", "git rebase", "git merge"];
 
     // workingDirectory is the code a member reads or changes; null puts it in a room with only the files its message names.
     public async Task<MemberAnswer> RunAsync(MemberFile member, string[] mayBeAbsent, string? workingDirectory, CancellationToken cancellationToken)
     {
+        // Its room is inside the run folder, and a shell there is two steps from the held pieces.
+        if (member.RunsCommands && workingDirectory is null)
+            throw new MetaconcertException($"{member.Name} runs commands, so it needs a repository to work in");
+
         (JobPaths job, string room) = folder.Next(member.Name);
         string cwd = workingDirectory ?? room;
-        ComposedMessage message = MessageComposer.Compose(member, folder.Pieces, room, mayBeAbsent);
-
-        string[] leaked = [.. message.Copies.Where(copy => HeldPieces.Contains(copy.Withheld)).Select(copy => $"{copy.Withheld} in {copy.SentIn}")];
-        if (leaked.Length > 0)
-            throw new MetaconcertException($"{member.Name} was not started: its message repeats a passage of {string.Join(", ", leaked)}");
-
-        // A sealed member reads inside its working directory only, and a private file has no business in the repository.
-        if (workingDirectory is not null && message.Files.Count > 0)
-            throw new MetaconcertException($"{member.Name} works in a repository, so it cannot be given a file of its own");
-
-        foreach ((string from, string to) in message.Files)
-            File.Copy(from, to);
+        ComposedMessage message = folder.Pieces.Together(() => Prepare(member, mayBeAbsent, workingDirectory, room));
 
         RunRequest request = new(
             Role: member.Name, Brief: message.Text, BriefFile: null, Cwd: cwd, Backend: Backend, Model: member.Model, Effort: null,
@@ -52,16 +48,31 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
             (status, error) = (RunStatus.Failed, uncuttable.Message);
         }
 
-        foreach ((string name, string text) in cut.Pieces)
-            folder.Pieces.Keep(name, text);
+        folder.Pieces.Replace(member.Produces, cut.Pieces);
 
         MemberReceipt receipt = new(
             member.Name, member.Model, status, message.Sent, message.Absent, message.Copies, [.. cut.Pieces.Keys], cut.Missing, cut.Unrouted.Length,
             result.DurationSeconds, result.CostUsd);
-        lock (receiptsGate)
-            File.AppendAllText(folder.Receipts, JsonSerializer.Serialize(receipt, MetaconcertJsonContext.Default.MemberReceipt) + "\n");
+        folder.AddReceipt(JsonSerializer.Serialize(receipt, MetaconcertJsonContext.Default.MemberReceipt));
 
         return new MemberAnswer(receipt, result.FinalMessage, error);
+    }
+
+    private ComposedMessage Prepare(MemberFile member, string[] mayBeAbsent, string? workingDirectory, string room)
+    {
+        ComposedMessage message = MessageComposer.Compose(member, folder.Pieces, room, mayBeAbsent);
+
+        string[] leaked = [.. message.Copies.Where(copy => HeldPieces.Contains(copy.Withheld)).Select(copy => $"{copy.Withheld} in {copy.SentIn}")];
+        if (leaked.Length > 0)
+            throw new MetaconcertException($"{member.Name} was not started: its message repeats a passage of {string.Join(", ", leaked)}");
+
+        // A sealed member reads inside its working directory only, and a private file has no business in the repository.
+        if (workingDirectory is not null && message.Files.Count > 0)
+            throw new MetaconcertException($"{member.Name} works in a repository, so it cannot be given a file of its own");
+
+        foreach ((string from, string to) in message.Files)
+            File.Copy(from, to);
+        return message;
     }
 
     // The level only labels the run for the receipt and the trace: a sealed start takes its tools from the member's list, not from here.
@@ -75,7 +86,7 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
             _ => PermissionLevel.ReadOnly,
         };
         return new ResolvedRole(
-            member.Name, member.SystemPrompt, Backend, member.Model, Effort: "", new PermissionPolicy(level, []), Blind: false, HasReport: false,
+            member.Name, member.SystemPrompt, Backend, member.Model, Effort: "", new PermissionPolicy(level, member.RunsCommands ? versionControl : []), Blind: false, HasReport: false,
             RoleSource: "metaconcert", Sealed: new SealedStart(member.Tools));
     }
 }

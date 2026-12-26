@@ -16,13 +16,13 @@ internal static partial class MemberFileParser
         if (!file.Success)
             throw new MetaconcertException($"{origin}: no frontmatter");
 
-        Dictionary<string, string> header = Fields(file.Groups["header"].Value);
+        Dictionary<string, string> header = Fields(file.Groups["header"].Value, origin);
         string body = file.Groups["body"].Value.Trim('\n') + "\n";
         Match membrane = Membrane().Match(body);
         if (!membrane.Success)
             throw new MetaconcertException($"{origin}: no '## MEMBRANE' block, so nothing says what it may receive");
 
-        Dictionary<string, string> contract = Fields(membrane.Groups["block"].Value);
+        Dictionary<string, string> contract = Fields(membrane.Groups["block"].Value, origin);
         string[] produces = Names(Required(contract, "produces", origin));
         string[] headings = [.. Heading().Matches(body).Select(match => SectionName.Normalise(match.Groups["name"].Value)).Distinct(StringComparer.Ordinal)];
         MemberFile member = new(
@@ -44,6 +44,14 @@ internal static partial class MemberFileParser
 
     private static void RefuseBrokenContract(MemberFile member, string origin)
     {
+        if (member.Produces.Length == 0)
+            throw new MetaconcertException($"{origin}: 'produces' names nothing");
+
+        // Each of these becomes a path or a mark in a message.
+        string[] unusable = [.. new[] { member.Name }.Concat(member.Receives).Concat(member.Never).Concat(member.Produces).Where(name => !PieceName.IsValid(name))];
+        if (unusable.Length > 0)
+            throw new MetaconcertException($"{origin}: '{string.Join("', '", unusable)}' cannot be a name (lower-case letters, digits and hyphens)");
+
         string[] held = [.. member.Receives.Where(HeldPieces.Contains)];
         if (held.Length > 0)
             throw new MetaconcertException($"{origin}: asks for {string.Join(", ", held)}, which goes to no member");
@@ -61,6 +69,9 @@ internal static partial class MemberFileParser
     // builder's `diff` has none, since it is read from the branch and not from what the builder says.
     private static Dictionary<string, string[]> SectionsOf(string? declared, string[] produces, string[] headings, string origin)
     {
+        if (declared is null && produces.Length == 1)
+            return [];
+
         Dictionary<string, string[]> sections = produces.ToDictionary(name => name, name => (string[])[SectionName.Normalise(name)], StringComparer.Ordinal);
         foreach (string entry in (declared ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -79,7 +90,7 @@ internal static partial class MemberFileParser
         return shared.Length == 0 ? sections : throw new MetaconcertException($"{origin}: section {string.Join(", ", shared)} belongs to more than one piece");
     }
 
-    private static Dictionary<string, string> Fields(string block)
+    private static Dictionary<string, string> Fields(string block, string origin)
     {
         Dictionary<string, string> fields = new(StringComparer.Ordinal);
         string? key = null;
@@ -88,7 +99,8 @@ internal static partial class MemberFileParser
             if (Field().Match(line) is { Success: true } field)
             {
                 key = field.Groups["key"].Value;
-                fields[key] = field.Groups["value"].Value.Trim();
+                if (!fields.TryAdd(key, field.Groups["value"].Value.Trim()))
+                    throw new MetaconcertException($"{origin}: '{key}' is written twice");
             }
             else if (key is not null && line.Trim() is { Length: > 0 } more)
                 fields[key] = $"{fields[key]} {more}";
@@ -101,7 +113,7 @@ internal static partial class MemberFileParser
         fields.GetValueOrDefault(key) is { Length: > 0 } value ? value : throw new MetaconcertException($"{origin}: '{key}' is missing");
 
     // Artifact names: a trailing remark in parentheses is a note to the reader, not a name.
-    private static string[] Names(string value) => List(Remark().Replace(value, ""));
+    private static string[] Names(string value) => [.. List(Remark().Replace(value, "")).Distinct(StringComparer.Ordinal)];
 
     private static string[] List(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
