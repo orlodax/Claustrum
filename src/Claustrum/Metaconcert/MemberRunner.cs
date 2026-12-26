@@ -36,7 +36,7 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
 
         RunStatus status = result.Status;
         string? error = result.Error;
-        CutOutput cut = new([], member.Produces, []);
+        CutOutput cut = new([], member.Produces, [], []);
         try
         {
             if (status is RunStatus.Success or RunStatus.SuccessWithIssues)
@@ -48,12 +48,14 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
             (status, error) = (RunStatus.Failed, uncuttable.Message);
         }
 
-        folder.Pieces.Replace(member.Produces, cut.Pieces);
-
         MemberReceipt receipt = new(
-            member.Name, member.Model, status, message.Sent, message.Absent, message.Copies, [.. cut.Pieces.Keys], cut.Missing, cut.Unrouted.Length,
+            member.Name, member.Model, status, message.Sent, message.Absent, message.Copies, [.. cut.Pieces.Keys], cut.Missing, cut.Unrouted.Length, cut.CutShort,
             result.DurationSeconds, result.CostUsd);
         folder.AddReceipt(JsonSerializer.Serialize(receipt, MetaconcertJsonContext.Default.MemberReceipt));
+
+        // After the receipt, which must not be lost to a full disk. A run that never started has nothing to put in the place of an earlier one.
+        if (result.DurationSeconds > 0)
+            folder.Pieces.Replace(member.Produces, cut.Pieces);
 
         return new MemberAnswer(receipt, result.FinalMessage, error);
     }
