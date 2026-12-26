@@ -32,6 +32,43 @@ internal static partial class CopyCheck
         return longest == 0 ? null : new CopiedPassage(withheldName, sentName, longest);
     }
 
+    // Everything of `sent` that Find counts, in its own spelling: for the person, who alone may let it through. Never for a receipt.
+    public static string[] Passages(string withheld, string sent)
+    {
+        Match[] places = [.. Word().Matches(sent).Cast<Match>()];
+        string[] shown = [.. places.Select(match => Folded(match.Value))];
+        string[] hidden = Words(withheld);
+        bool[] copied = new bool[shown.Length];
+
+        HashSet<string> windows = [.. Enumerable.Range(0, Math.Max(0, hidden.Length - Window + 1)).Select(at => Joined(hidden, at, Window))];
+        for (int at = 0; at + Window <= shown.Length; at++)
+            if (windows.Contains(Joined(shown, at, Window)))
+                Array.Fill(copied, true, at, Window);
+
+        foreach (string[] sentence in ShortSentences(withheld))
+        {
+            string whole = Joined(sentence, 0, sentence.Length);
+            for (int at = 0; at + sentence.Length <= shown.Length; at++)
+                if (Joined(shown, at, sentence.Length) == whole)
+                    Array.Fill(copied, true, at, sentence.Length);
+        }
+
+        List<string> passages = [];
+        for (int start = 0; start < shown.Length; start++)
+        {
+            if (!copied[start])
+                continue;
+
+            int end = start;
+            while (end + 1 < shown.Length && copied[end + 1])
+                end++;
+            passages.Add(sent[places[start].Index..(places[end].Index + places[end].Length)]);
+            start = end;
+        }
+
+        return [.. passages.Distinct(StringComparer.Ordinal)];
+    }
+
     private static int LongestRun(string[] hidden, string[] shown)
     {
         Dictionary<string, List<int>> places = new(StringComparer.Ordinal);
@@ -63,16 +100,16 @@ internal static partial class CopyCheck
         return longest >= Window ? longest : 0;
     }
 
+    // A line break ends a list item and does not end a wrapped sentence, so both readings are tried.
+    private static IEnumerable<string[]> ShortSentences(string withheld) =>
+        Line().Split(withheld).Concat(Paragraph().Split(withheld))
+            .Select(Words)
+            .Where(words => WordCount(words) is >= ShortestSentence and < Window);
+
     private static int LongestSentence(string withheld, string[] shown)
     {
-        // A line break ends a list item and does not end a wrapped sentence, so both readings are tried.
-        IEnumerable<IGrouping<int, string[]>> byLength = Line().Split(withheld).Concat(Paragraph().Split(withheld))
-            .Select(Words)
-            .Where(words => WordCount(words) is >= ShortestSentence and < Window)
-            .GroupBy(words => words.Length);
-
         int longest = 0;
-        foreach (IGrouping<int, string[]> sentences in byLength)
+        foreach (IGrouping<int, string[]> sentences in ShortSentences(withheld).GroupBy(words => words.Length))
         {
             HashSet<string> present = [.. Enumerable.Range(0, Math.Max(0, shown.Length - sentences.Key + 1)).Select(at => Joined(shown, at, sentences.Key))];
             foreach (string[] words in sentences.Where(words => present.Contains(Joined(words, 0, words.Length))))

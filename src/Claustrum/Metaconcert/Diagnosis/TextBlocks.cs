@@ -1,0 +1,14 @@
+namespace Claustrum.Metaconcert;
+
+// Members' and the person's words as they are shown in a text for the person: indented, whole, and never mistaken for the program's own.
+internal static class TextBlocks
+{
+    private const string Indent = "    ";
+
+    public static string Quoted(string text) =>
+        string.Join('\n', text.ReplaceLineEndings("\n").Trim('\n').Split('\n').Select(line => line.Length == 0 ? "" : Indent + line));
+
+    /// <summary>The first <paramref name="limit"/> characters, saying where the rest is when there is more.</summary>
+    public static string Capped(string text, int limit, string restIn) =>
+        text.Length <= limit ? text : $"{text[..limit]}\n[{text.Length - limit} more characters in {restIn}]";
+}

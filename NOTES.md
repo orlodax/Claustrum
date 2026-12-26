@@ -7695,7 +7695,7 @@ is not read as a report, or a quoted `needs_input` would turn a finished run int
 
 `metaconcert/members/` is a pinned copy of the member files of github.com/orlodax/metaconcert, at the commit in `metaconcert/COMMIT`.
 They are edited there and copied here, never the other way. The design of the command they are for is `CLAUSTRUM.md` in that repository;
-what exists so far is what every member run needs, and the reasoning path (its own section below).
+its two paths, reasoning and diagnosis, have their own sections below.
 
 In Claude Code an agent directs a run: it reads everything and is trusted to leave things out. Here a program does, and the point is
 that leaving out takes no discipline:
@@ -7712,7 +7712,7 @@ that leaving out takes no discipline:
   Held pieces are compared with the files sent too; `never` texts are not, since the pieces are cut from the source and it would match
   them all. A member that produces a held piece is not stopped by it: its input still holds the passage. A path, an address or a time is
   one word, or two texts about the same line of code would be copies; an error message of eight words quoted in both the brief and the
-  quarantine still stops the next member, and the command must let the person look and go on. The check finds no paraphrase, reads a PDF or
+  quarantine still stops the next member, and the diagnosis path lets the person look and go on. The check finds no paraphrase, reads a PDF or
   an image as noise, folds the accents of the Latin alphabets only, and counts a whole Thai or Khmer phrase as one word.
 - `PieceStore` replaces everything a member produces when that member runs again, and leaves none of it when the second run fails: half
   of one split and half of another would reach a reader with nothing on its receipt. Filing and composing take one gate, so members that
@@ -7806,3 +7806,45 @@ Limits: a text over 400,000 characters is refused, since a member would read a p
 Headings and fixed sentences are Italian or English, whichever the findings are in. Only the person's own `claustrum.json` counts, for the timeout and
 for where `claude` is: the text may lie in a repository somebody else configured. In a job tree the cost is not charged to the tree's budget.
 A live run took 80 to 90 seconds and about $0.35 to $0.70 at list price.
+
+## Metaconcert: the diagnosis path (2026-12-26)
+
+`intake -> map -> hypotheses, forecast -> [choose] -> test -> criteria -> [open questions] -> build -> attack -> reconcile`. The steps are
+`DiagnosisSteps`, the answers `AnswerRules`, the run across processes `DiagnosisPath`. The member files are read from the run, where they were
+put when it started, so an upgrade or an edit between two questions changes nothing of what the person said go to.
+
+**A run across processes.** `state.json` is written after every step and every answer, each file whole or not at all. A finished member's answer is
+kept under its step (`done/<step>/<member>.json`), so a step repeated after a question, a failure or a kill starts only the rest; an answer that
+lacks the piece the step needs is dropped, or `continue` would read it again for ever. A process that moves a run holds `lock` open with no
+sharing, which the system releases when the process dies. An answer is claimed by creating `answers/<pause>.json`, after it is checked: a refused
+answer leaves the question open, a claimed one is never taken twice, and `continue` applies one whose process died before saving what it led to.
+A killed `claustrum` does not stop the backend processes it had started; `continue` does not look for them.
+
+**The copy.** One linked worktree per run, `<claustrum home>/checkouts/<run>/<repository name>`, detached so that the person can check the result
+branch out. It is outside the run folder, where the held pieces are. Before a step that starts a member there, its files are put back to the step's
+commit (`reset --hard`, `clean -f -d`, ignored files kept), so what a test left behind is not built into the change. That is why it must first
+prove to be this repository's worktree: a `.git` file of its own, no prefix, the same common directory. A missing folder under a home that is
+itself a git repository would otherwise reset that one. Git runs there without the `GIT_DIR` family of variables. The builder's change is
+committed only when it is about to be attacked, with the repository's identity and hooks; a hook that refuses leaves it in the copy, `forget`
+then refuses without `--discard-change`, and the run attacks it uncommitted.
+
+**The one exception to passing pieces whole** is the diagnostician's ranking, cut at `H<n>` lines and field labels: statement and Predicts go to
+the decision, Test and Outcome map to the member that runs the test, and Mechanism, Prior, Cost and the order to the person only. The person
+chooses by number, `1` being the first of the ranking. A test is not sent when it names a hypothesis, repeats one, or does not say which of `P`
+and `Q` kills: the program writes no test and rewrites none.
+
+**A replacement test** is asked of the member that wrote the hypothesis, with the entry as `test-wanted` and nothing that says why. A member file
+that does not declare `test-wanted` gets the name added to what it receives and a paragraph appended to its system prompt
+(`DiagnosisSteps.ReplacementContract`): the only words a diagnosis member is given that its file does not hold.
+
+**Held passages.** A message that repeats a passage of a held piece stops the step and asks. The leave given is for those words, of that piece, in
+that one (`HeldPassages.Hash`): the same words in another piece are asked about again. Nothing held is in `state.json`; the question's own text in
+`pauses/` quotes it, which is a file of the run folder like the others.
+
+**What a member can open.** The report where it lies and as the copy holds it, and the repository's `.metaconcert/ledger.md`, are closed by rule
+(`SealedStart.ClosedFiles`). Any other earlier diagnosis committed in the repository stays readable.
+
+**Who was right** is `DiagnosisVerdict`, from the person's two answers (the hunch, and which hypothesis says the same) and the tests of the last
+ranking. With no hunch the earlier diagnosis in the quarantine stands in its place. An inconclusive test is a test that ran; a `NOT-RUN` is not.
+The ledger's judgements that need a reader (load-bearing assumptions, specification against attack) are written as `not judged`.
+

@@ -452,6 +452,53 @@ one draws the map. The findings are not weighed or merged by anybody.
   where somebody looked. Exit codes are §3's: an interrupted run is 130 and leaves no map; 1 with a report on stdout means the map could not be saved,
   and the first line is then empty.
 
+### `claustrum metaconcert diagnosis`, `answer`, `show`, `continue`, `forget`
+
+```
+claustrum metaconcert diagnosis <file> [--repo <dir>] [--members <dir>] [--timeout <sec>]
+claustrum metaconcert answer <run> --pause <id> <one of the answers below> [--timeout <sec>]
+claustrum metaconcert show <run>
+claustrum metaconcert continue <run> [--timeout <sec>]
+claustrum metaconcert forget <run> [--discard-change]
+```
+
+Diagnoses a bug whose cause is unknown, from a report of it (text, Markdown or PDF), with the members of
+[Metaconcert](https://github.com/orlodax/metaconcert), and builds the fix. The order is fixed: the report is split into symptoms and what somebody
+already believes; the code is mapped; hypotheses are written by members that see the symptoms only; **you choose** one; its test is run by a member
+that is not told what it is for; acceptance criteria are written; **you answer** what they leave open; a member builds; another attacks the change.
+
+It runs one command at a time. Where it needs you it prints the question, the commands that answer it, and exits 7; no process stays, so the answer
+can come a day later or from another shell. The answers, by the question:
+
+| Question | Answers |
+|---|---|
+| start: the members, what is missing, what is not committed | `--go [--hunch <text>] [--estimate <text>]`, `--stop` |
+| which hypothesis to test | `--test <n\|none>`, with `--same-as <n\|none>` when you named a suspicion or the report held one; `--stop` |
+| the test cannot run, or ran and does not say | `--go` (without evidence), `--another-test`, `--choose-again`, `--stop` |
+| a message would repeat words of something kept from the members | `--go` (send it), `--stop` |
+| the last stop before files change | `--go [--answers <text> \| --answers-file <file>]`, `--stop` |
+| the builder found the map wrong | `--go` (draw it again and choose again), `--stop` |
+| the builder did not say whether the map held | `--go` (attack the change), `--map-again`, `--stop` |
+
+A test that rules the hypothesis out brings you back to the choice with the ones left. Each question has an id (`p1`, `p2`, …) and an answer names it:
+a second answer to it is refused. `show` prints the current question again, or the final report. `continue` goes on with a run that was interrupted,
+killed or stopped by a failed member; members that finished are not run again.
+
+- **What you say at the start is kept from every member**, the hunch and the estimate alike, as is whatever the report already claims as a cause.
+  Words of them found in a message stop it and are shown to you. This catches copies, not paraphrases.
+- **Your checkout is not touched.** The members work in one git worktree, `~/.claustrum/checkouts/<run>/`, cut from the commit you were on;
+  what is not committed is listed at the start and they do not see it. The change is left on the branch `metaconcert/<run>`, committed with your
+  identity and hooks. The one file written in your checkout is `.metaconcert/ledger.md`, which gets an entry with the verdict on who was right.
+  Submodules are not filled in the worktree.
+- **Your repository's members** (`.claude/agents/mc-*.md`) join, and one with the name of a built-in member replaces it; the start names them. A
+  file that asks for something kept from members is not used. A part of the path with no member is reported as missing and nothing stands in.
+- It needs `claude` and git, no cast and no role; only the user config counts, as for `reasoning`. Every member starts sealed; one with a shell
+  (the historian, the one that runs the test, the builder, the attacker) can still read whatever you can, and runs its commands as you.
+- **What stays on disk** until `forget`: the run folder `~/.claustrum/metaconcert/<run>/` (the report, the answers, what each member wrote) and the
+  worktree. `forget` deletes both and never the branch; it refuses, without `--discard-change`, when git refused the commit and the change is in the
+  worktree only.
+- Exit codes are §3's: 7 it waits for your answer, 0 it is over, 1, 3, 4 or 5 a member stopped it (`continue`), 2 a refused answer, 130 interrupted.
+
 ### `claustrum mcp [--cwd <dir>]`
 
 The stdio server. Logging goes to stderr; stdout is the protocol.
@@ -1408,9 +1455,8 @@ created. Budget ledgers live beside them under `budget/<tree>/`.
 
 ## 16. Not in v1, and not verified
 
-Deliberately out: a pipeline state machine in C#, `opencode serve`/Copilot SDK transports (ACP is opt-in, `acp-opencode` only),
-YAML config, ui-reviewer on non-Claude harnesses, Windows↔WSL path translation, metaconcert's
-diagnosis path.
+Deliberately out: a general pipeline state machine in C# (the fixed paths of `metaconcert` are no engine for yours), `opencode serve`/Copilot SDK
+transports (ACP is opt-in, `acp-opencode` only), YAML config, ui-reviewer on non-Claude harnesses, Windows↔WSL path translation.
 
 Not yet measured on a real install: opencode and `api` end to end on this machine (no key);
 copilot ids other than `auto`, `--resume`, the `full` rung; cursor on a paid plan; whether opencode

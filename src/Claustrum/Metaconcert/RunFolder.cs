@@ -46,6 +46,22 @@ internal sealed class RunFolder
         return new RunFolder(id, path);
     }
 
+    /// <summary>A run that exists, for the process that goes on with it; null when <paramref name="id"/> is not a run's id or there is none.</summary>
+    public static RunFolder? Open(IPlatform platform, string id)
+    {
+        // The shape is checked before the id is part of a path: `forget` deletes what it names.
+        if (!JobDirectory.IsJobId(id))
+            return null;
+
+        string path = System.IO.Path.Combine(JobDirectory.ResolveHome(platform), "metaconcert", id);
+        if (!Directory.Exists(path))
+            return null;
+
+        RunFolder folder = new(id, path);
+        folder.started = folder.LastMember();
+        return folder;
+    }
+
     /// <summary>
     /// A numbered job folder for the next member, and its room: the empty folder a sealed member works in, which holds only the files its message names.
     /// </summary>
@@ -64,6 +80,20 @@ internal sealed class RunFolder
         lock (receiptsGate)
             File.AppendAllText(Receipts, line + "\n");
     }
+
+    // Where the numbering of job folders got to: a later process must not write into an earlier member's.
+    private int LastMember()
+    {
+        string jobs = System.IO.Path.Combine(Path, "jobs");
+        return !Directory.Exists(jobs)
+            ? 0
+            : Directory.EnumerateDirectories(jobs)
+                .Select(job => int.TryParse(System.IO.Path.GetFileName(job).Split('-')[0], CultureInfo.InvariantCulture, out int number) ? number : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+    }
+
+    public void Delete() => Directory.Delete(Path, recursive: true);
 
     /// <summary>Deletes everything somebody wrote and keeps the receipts, which quote nobody.</summary>
     public void Forget()

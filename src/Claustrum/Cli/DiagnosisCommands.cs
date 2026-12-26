@@ -1,0 +1,180 @@
+using System.CommandLine;
+using Claustrum.Core.Config;
+using Claustrum.Delegation;
+using Claustrum.Metaconcert;
+
+namespace Claustrum.Cli;
+
+/// <summary>
+/// `claustrum metaconcert diagnosis` and the verbs on its runs. A run stops to ask and no process stays: the text of a question goes to
+/// stdout with the commands that answer it, and the exit code is <see cref="ExitCodes.NeedsInput"/>.
+/// </summary>
+internal static class DiagnosisCommands
+{
+    private const string Backend = "claude";
+
+    public static Command[] Build() => [BuildDiagnosis(), BuildAnswer(), BuildShow(), BuildContinue(), BuildForget()];
+
+    private static Command BuildDiagnosis()
+    {
+        Argument<string> file = new("file") { Description = "The report of a bug whose cause is unknown. Text, Markdown or PDF." };
+        Option<string?> repo = new("--repo") { Description = "The repository the bug is in (default: the current folder's)." };
+        Option<string?> members = new("--members") { Description = "Use the mc-*.md files of this folder in place of the ones built in." };
+        Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member." };
+
+        Command command = new("diagnosis", "Find the cause of a bug and fix it, stopping for you at the decisions. Starts a run and asks the first question.")
+        {
+            file, repo, members, timeout,
+        };
+        command.SetAction(async parseResult =>
+        {
+            MemberLibrary library = parseResult.GetValue(members) is { } path ? MemberLibrary.FromFolder(AppServices.Platform, path) : MemberLibrary.Embedded();
+            (BackendConfig? backendConfig, int seconds) = Settings(parseResult.GetValue(timeout));
+            DiagnosisRequest request = new(parseResult.GetRequiredValue(file), Path.GetFullPath(parseResult.GetValue(repo) ?? "."), seconds);
+            return await RunAsync(backendConfig, run: null, (diagnosis, token) => diagnosis.StartAsync(request, library, token));
+        });
+        return command;
+    }
+
+    private static Command BuildAnswer()
+    {
+        Argument<string> run = RunArgument();
+        Option<string> pause = new("--pause") { Description = "The question being answered, as its text names it (p1, p2, ...).", Required = true };
+        Option<bool> go = new("--go") { Description = "Go on." };
+        Option<bool> stop = new("--stop") { Description = "End the run here." };
+        Option<string?> hunch = new("--hunch") { Description = "What you suspect is the cause. Kept from every member." };
+        Option<string?> estimate = new("--estimate") { Description = "What you expect it to cost. Kept from every member." };
+        Option<string?> test = new("--test") { Description = "The number of the hypothesis to test, or none." };
+        Option<string?> sameAs = new("--same-as") { Description = "The number of the hypothesis that says the same thing as your suspicion, or none." };
+        Option<bool> anotherTest = new("--another-test") { Description = "Ask for another test in place of one that could not run or did not say." };
+        Option<bool> chooseAgain = new("--choose-again") { Description = "Go back to the list of hypotheses." };
+        Option<bool> mapAgain = new("--map-again") { Description = "Draw the map again and write new hypotheses." };
+        Option<string?> answers = new("--answers") { Description = "Your answers to the open questions." };
+        Option<string?> answersFile = new("--answers-file") { Description = "A file holding your answers to the open questions." };
+        Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member from here on." };
+
+        Command command = new("answer", "Answer the question a diagnosis waits on, and go on to the next one.")
+        {
+            run, pause, go, stop, hunch, estimate, test, sameAs, anotherTest, chooseAgain, mapAgain, answers, answersFile, timeout,
+        };
+        command.SetAction(async parseResult =>
+        {
+            string id = parseResult.GetRequiredValue(run);
+            DiagnosisAnswer answer = new(parseResult.GetRequiredValue(pause))
+            {
+                Go = parseResult.GetValue(go),
+                Stop = parseResult.GetValue(stop),
+                Hunch = parseResult.GetValue(hunch),
+                Estimate = parseResult.GetValue(estimate),
+                Test = parseResult.GetValue(test)?.Trim().ToLowerInvariant(),
+                SameAs = parseResult.GetValue(sameAs)?.Trim().ToLowerInvariant(),
+                AnotherTest = parseResult.GetValue(anotherTest),
+                ChooseAgain = parseResult.GetValue(chooseAgain),
+                MapAgain = parseResult.GetValue(mapAgain),
+                Answers = Answers(parseResult.GetValue(answers), parseResult.GetValue(answersFile)),
+            };
+            (BackendConfig? backendConfig, int seconds) = Settings(parseResult.GetValue(timeout));
+            int? changed = parseResult.GetValue(timeout) is null ? null : seconds;
+            return await RunAsync(backendConfig, id, (diagnosis, token) => diagnosis.AnswerAsync(id, answer, changed, token));
+        });
+        return command;
+    }
+
+    private static Command BuildShow()
+    {
+        Argument<string> run = RunArgument();
+        Command command = new("show", "Print the question a diagnosis waits on again, or what it ended with.") { run };
+        command.SetAction(parseResult =>
+        {
+            DiagnosisOutcome outcome = new DiagnosisPath(AppServices.Platform, AppServices.Runner, backendConfig: null, SafeConsole.Error)
+                .Show(parseResult.GetRequiredValue(run));
+            return Task.FromResult(Print(outcome));
+        });
+        return command;
+    }
+
+    private static Command BuildContinue()
+    {
+        Argument<string> run = RunArgument();
+        Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member from here on." };
+        Command command = new("continue", "Go on with a diagnosis that was interrupted or could not get past a step. What finished is not run again.")
+        {
+            run, timeout,
+        };
+        command.SetAction(async parseResult =>
+        {
+            string id = parseResult.GetRequiredValue(run);
+            (BackendConfig? backendConfig, int seconds) = Settings(parseResult.GetValue(timeout));
+            int? changed = parseResult.GetValue(timeout) is null ? null : seconds;
+            return await RunAsync(backendConfig, id, (diagnosis, token) => diagnosis.ContinueAsync(id, changed, token));
+        });
+        return command;
+    }
+
+    private static Command BuildForget()
+    {
+        Argument<string> run = RunArgument();
+        Option<bool> discard = new("--discard-change") { Description = "Delete the copy even when the change in it is on no branch." };
+        Command command = new("forget", "Delete a run's folder and its copy of the repository. The branch with its change stays.") { run, discard };
+        command.SetAction(async parseResult =>
+        {
+            DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig: null, SafeConsole.Error);
+            SafeConsole.Out(await diagnosis.ForgetAsync(parseResult.GetRequiredValue(run), parseResult.GetValue(discard), CancellationToken.None));
+            return ExitCodes.Ok;
+        });
+        return command;
+    }
+
+    private static Argument<string> RunArgument() => new("run") { Description = "The run's id, as `diagnosis` printed it." };
+
+    // The person's own settings only: the repository under examination may be one somebody else configured.
+    private static (BackendConfig?, int) Settings(int? timeout)
+    {
+        if (timeout is <= 0)
+            throw new CliUsageException("--timeout must be more than 0 seconds");
+
+        Config config = Config.Load(AppServices.Platform, cwd: null);
+        BackendConfig? backendConfig = null;
+        config.Merged.Backends?.TryGetValue(Backend, out backendConfig);
+        return (backendConfig, timeout ?? config.Merged.Defaults?.TimeoutSeconds ?? DelegateEngine.DefaultTimeoutSeconds);
+    }
+
+    private static string? Answers(string? typed, string? file)
+    {
+        if (file is null)
+            return typed;
+        if (typed is not null)
+            throw new CliUsageException("give --answers or --answers-file, not both");
+
+        string path = Path.GetFullPath(file);
+        return AppServices.Platform.ReadRegularFileText(path, out string? refusal)
+            ?? throw new CliUsageException($"--answers-file {file}: {refusal ?? "it cannot be read"}");
+    }
+
+    private static async Task<int> RunAsync(
+        BackendConfig? backendConfig, string? run, Func<DiagnosisPath, CancellationToken, Task<DiagnosisOutcome>> move)
+    {
+        DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig, SafeConsole.Error);
+        string again = run is null ? "" : $"; `claustrum metaconcert continue {run}` goes on";
+        using CancelSignalHandler cancel = new($"exit at once{again}");
+        try
+        {
+            return Print(await move(diagnosis, cancel.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            SafeConsole.Error($"cancelled{again}");
+            return ExitCodes.Cancelled;
+        }
+        finally
+        {
+            cancel.Settled();
+        }
+    }
+
+    private static int Print(DiagnosisOutcome outcome)
+    {
+        SafeConsole.Out(outcome.Text.TrimEnd('\n'));
+        return outcome.Waiting ? ExitCodes.NeedsInput : RunCommand.ExitCodeFor(outcome.Status);
+    }
+}
