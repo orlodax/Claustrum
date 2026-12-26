@@ -9,7 +9,7 @@ model: sonnet
 
     phase:     compare
     domain:    reasoning
-    receives:  source, exploration, critique, premortem, ordinary-days, precedents, language
+    receives:  source, exploration, critique, premortem, ordinary-days, groundwork, precedents, language
     never:     bias-marks, verification
     produces:  coverage
     model:     sonnet
