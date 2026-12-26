@@ -3,6 +3,7 @@ using Claustrum.Core;
 using Claustrum.Core.Config;
 using Claustrum.Core.Process;
 using Claustrum.Delegation;
+using Claustrum.Metaconcert;
 using Claustrum.Roles;
 
 namespace Claustrum.Cli;
@@ -18,7 +19,7 @@ public static class ExceptionBoundary
     {
         switch (exception)
         {
-            case ConfigException or RoleRenderException or CliUsageException or MachineryRefusedException or BlindGateException or RunRequestException or CastException or ArgumentException:
+            case ConfigException or RoleRenderException or CliUsageException or MachineryRefusedException or BlindGateException or RunRequestException or CastException or MetaconcertException or ArgumentException:
                 SafeConsole.Error(exception.Message);
                 return ExitCodes.Usage;
             case BackendNotFoundException:

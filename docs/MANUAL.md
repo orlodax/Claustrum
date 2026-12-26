@@ -423,6 +423,35 @@ place (§12 sync targets, casts, `claustrum.json`): the type is checked on the o
 at 8 MiB (`not a regular file or too large`). Paths you type on the command line (`--file`, `--brief-file`,
 `--answers`) stay readable as pipes; the MCP `files` argument does not.
 
+### `claustrum metaconcert reasoning`
+
+```
+claustrum metaconcert reasoning <file> [--focus <subject>] [--repo <dir>] [--language <l>] [--not-mine]
+    [--agent-name <name>] [--members <dir>] [--keep] [--timeout <sec>]
+```
+
+Examines an idea, a plan, a conversation or any text (text, Markdown or PDF) with the members of
+[Metaconcert](https://github.com/orlodax/metaconcert): one splits the text into problem, idea, reasons and claims; readers that cannot see each
+other each get only their part (one gets the problem and is not told an idea exists); one looks up in the text whether the point was already there;
+one draws the map. The findings are not weighed or merged by anybody.
+
+- **stdout** is the path of the map, an HTML page to open in a browser, an empty line and the report. **stderr** is the progress, with the
+  time and cost of each member. A text with a problem and no proposal ends after the first member, exit 0, and says so.
+- It needs `claude` and nothing else: no cast, no role, no `claustrum init`. Only the user config counts (`backends.claude`,
+  `defaults.timeout_seconds`), never a repository's `claustrum.json`.
+- Every member starts **sealed**: without the instruction files, git status and tools a `claude` run is normally handed (NOTES "A sealed start").
+  The account's email address still reaches it: Claude Code has no way to turn that off.
+- `--repo` is where claims about code are checked, read-only. Without it the report says they were not. The text itself may lie in that folder:
+  it is closed to the reader who checks, which must not know your reasons. Another copy of it in there is not.
+- **A conversation** is a text whose turns start with a line `[[U1]]`, `[[U2]]`… for the person and `[[A1]]`, `[[A2]]`… for the agent, which
+  `--agent-name` names in the report. What only the agent said is kept apart from what the person considered.
+- **What stays on disk:** the map in `~/.metaconcert/maps/`, one row in `~/.metaconcert/reasoning.md`, and a receipt that quotes nobody in
+  `~/.claustrum/metaconcert/<run>/`. `--keep` keeps that whole folder, the text included. The map quotes the text: it is readable only by you.
+  An interrupted run leaves no text either, unless you force it with a second Ctrl-C: it then stays in that folder, for you to delete.
+- A member that fails or cannot be read does not stop the others: the report and the map say which part is missing. "Found nothing" is printed only
+  where somebody looked. Exit codes are §3's: an interrupted run is 130 and leaves no map; 1 with a report on stdout means the map could not be saved,
+  and the first line is then empty.
+
 ### `claustrum mcp [--cwd <dir>]`
 
 The stdio server. Logging goes to stderr; stdout is the protocol.
@@ -1380,8 +1409,8 @@ created. Budget ledgers live beside them under `budget/<tree>/`.
 ## 16. Not in v1, and not verified
 
 Deliberately out: a pipeline state machine in C#, `opencode serve`/Copilot SDK transports (ACP is opt-in, `acp-opencode` only),
-YAML config, ui-reviewer on non-Claude harnesses, Windows↔WSL path translation, the `mc-*`
-metaconcert roles.
+YAML config, ui-reviewer on non-Claude harnesses, Windows↔WSL path translation, metaconcert's
+diagnosis path.
 
 Not yet measured on a real install: opencode and `api` end to end on this machine (no key);
 copilot ids other than `auto`, `--resume`, the `full` rung; cursor on a paid plan; whether opencode

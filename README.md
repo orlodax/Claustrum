@@ -154,6 +154,12 @@ worlds are visible at once, `backends doctor --probe` warns when the two disagre
 with the cast injected and `claustrum` on its allowed tools; the pipeline is the architect's prompt,
 not a state machine.
 
+## A second look at an idea
+
+`claustrum metaconcert reasoning plan.md` runs [Metaconcert](https://github.com/orlodax/metaconcert) on an idea, a plan, a conversation or any
+text: readers that cannot see each other say what it did not consider and where its reasoning bends. It prints a report and the path of a map to
+open in a browser. It needs only `claude`, no cast and no role.
+
 ## Build
 
 .NET 10, NativeAOT single binary (Windows, macOS, Linux; ~3 MB).
@@ -168,8 +174,8 @@ Contribution rules — style, comment ceiling, linear history, issues on the
 [project board](https://github.com/users/orlodax/projects/6) — are in [AGENTS.md](AGENTS.md);
 design rationale in [NOTES.md](NOTES.md), with one standing design note of its own:
 [docs/metaconcert-on-claustrum.html](docs/metaconcert-on-claustrum.html) — why the
-[metaconcert](https://github.com/orlodax/metaconcert) protocol would run on Claustrum, and what the
-`mc-*` roles on `docs/PLAN.md`'s *not in v1* list would cost.
+[metaconcert](https://github.com/orlodax/metaconcert) diagnosis would run on Claustrum, written
+before the reasoning path existed.
 
 ## Install
 

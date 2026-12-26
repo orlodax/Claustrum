@@ -65,8 +65,17 @@ internal sealed class RunFolder
             File.AppendAllText(Receipts, line + "\n");
     }
 
+    /// <summary>Deletes everything somebody wrote and keeps the receipts, which quote nobody.</summary>
+    public void Forget()
+    {
+        foreach (string entry in Directory.EnumerateDirectories(Path))
+            Directory.Delete(entry, recursive: true);
+        if (!File.Exists(Receipts))
+            Directory.Delete(Path);
+    }
+
     // Windows has no mode to set: the folder inherits its parent's ACL, which is the owner's only while the home is inside the user profile.
-    private static void CreateOwnerOnly(string path)
+    public static void CreateOwnerOnly(string path)
     {
         if (OperatingSystem.IsWindows())
             Directory.CreateDirectory(path);

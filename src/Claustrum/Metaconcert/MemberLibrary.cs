@@ -37,6 +37,9 @@ internal sealed record MemberLibrary(string Origin, Dictionary<string, MemberFil
             : throw new MetaconcertException($"more than one member file is named {string.Join(", ", twice)}");
     }
 
+    /// <summary>A file that ships with the members: the map's page and its fixed sentences.</summary>
+    public static string ReadShipped(string name) => ReadResource(typeof(MemberLibrary).Assembly, ResourceRoot + name);
+
     private static string ReadResource(Assembly assembly, string name)
     {
         using Stream stream = assembly.GetManifestResourceStream(name) ?? throw new MetaconcertException($"'{name}' is not built into this binary");

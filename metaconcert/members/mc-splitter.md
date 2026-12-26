@@ -9,9 +9,9 @@ model: sonnet
 
     phase:     split
     domain:    reasoning
-    receives:  source, focus, new-from, previous-split, language
+    receives:  source, focus, new-from, previous-split, leaked, language
     never:     findings
-    produces:  kind, problem, constraints, idea, status, reasons, claims, changed
+    produces:  kind, problem, constraints, idea, status, reasons, claims, leak-check, changed
     model:     sonnet
 
 The director parses this block to build the run plan. It is the contract. If
@@ -71,6 +71,9 @@ nobody downstream can notice. Reread them as that reader. Wording that only fits
 the idea's own solution ("the lack of a mobile app") is the idea in disguise:
 rewrite it as the need behind it ("customers cannot order away from a desk").
 
+If `leaked` is given, an earlier split of this same source gave the idea away in
+one of those two sections. Split it afresh, and be stricter with them.
+
 ## Output format (exact)
 
 ### KIND
@@ -106,8 +109,9 @@ Numbered K1, K2... each quoted or closely paraphrased, with where it appears and
 where it could be checked: [repo], [public], or [author-only].
 
 ### LEAK CHECK
-What a reader of PROBLEM and CONSTRAINTS alone would guess the idea to be, and
-whether that is close to the real one. If it was, say what you rewrote.
+On the first line one word, about the two sections as you now give them: `LEAK` if
+a reader of PROBLEM and CONSTRAINTS alone would guess the idea or come close,
+`CLEAR` if not. Under it, what that reader would guess, and what you rewrote.
 
 ### CHANGED
 Only when `previous-split` was given: for PROBLEM, IDEA, REASONS and CLAIMS, "yes"

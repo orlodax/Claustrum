@@ -18,6 +18,9 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
     private static readonly string[] versionControl =
         ["git push", "git commit", "git checkout", "git switch", "git reset", "git restore", "git stash", "git clean", "git rebase", "git merge"];
 
+    /// <summary>Files no member may open where the person keeps them: the text under examination can lie in the repository a member works in.</summary>
+    public string[] ClosedFiles { get; init; } = [];
+
     // workingDirectory is the code a member reads or changes; null puts it in a room with only the files its message names.
     public async Task<MemberAnswer> RunAsync(MemberFile member, string[] mayBeAbsent, string? workingDirectory, CancellationToken cancellationToken)
     {
@@ -32,7 +35,7 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         RunRequest request = new(
             Role: member.Name, Brief: message.Text, BriefFile: null, Cwd: cwd, Backend: Backend, Model: member.Model, Effort: null,
             Permission: null, BudgetUsd: null, Timeout: timeout, ResumeSession: null, AttachFiles: [], Env: [], Stream: false);
-        RunResult result = await runner.RunAsync(request, RoleOf(member), new RunOptions(DiffByteCapBytes: 0, BackendConfig: backendConfig), job, cancellationToken);
+        RunResult result = await runner.RunAsync(request, RoleOf(member, ClosedFiles), new RunOptions(DiffByteCapBytes: 0, BackendConfig: backendConfig), job, cancellationToken);
 
         RunStatus status = result.Status;
         string? error = result.Error;
@@ -78,7 +81,7 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
     }
 
     // The level only labels the run for the receipt and the trace: a sealed start takes its tools from the member's list, not from here.
-    private static ResolvedRole RoleOf(MemberFile member)
+    private static ResolvedRole RoleOf(MemberFile member, string[] closedFiles)
     {
         PermissionLevel level = (member.Edits, member.RunsCommands) switch
         {
@@ -89,6 +92,6 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         };
         return new ResolvedRole(
             member.Name, member.SystemPrompt, Backend, member.Model, Effort: "", new PermissionPolicy(level, member.RunsCommands ? versionControl : []), Blind: false, HasReport: false,
-            RoleSource: "metaconcert", Sealed: new SealedStart(member.Tools));
+            RoleSource: "metaconcert", Sealed: new SealedStart(member.Tools) { ClosedFiles = closedFiles });
     }
 }

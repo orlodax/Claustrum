@@ -349,14 +349,15 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
 
     // `//` anchors at the filesystem root, and a Windows path is matched in POSIX form, `C:\x` as `/c/x`. Gitignore's pattern
     // characters are escaped, so the rule names the directory as spelled (code.claude.com/docs/en/permissions, read 2026-11-02).
-    private static string EditDenyRule(string dir)
+    private static string EditDenyRule(string dir) => $"Edit({RootedPattern(dir)}/**)";
+
+    internal static string RootedPattern(string from)
     {
-        string path = OperatingSystem.IsWindows() ? dir.Replace('\\', '/') : dir;
+        string path = OperatingSystem.IsWindows() ? from.Replace('\\', '/') : from;
         if (OperatingSystem.IsWindows() && path is [char drive, ':', ..] && char.IsAsciiLetter(drive))
             path = $"/{char.ToLowerInvariant(drive)}{path[2..]}";
 
-        string escaped = string.Concat(path.Select(c => c is '*' or '?' or '[' or ']' or '\\' ? $"\\{c}" : c.ToString()));
-        return $"Edit(/{escaped}/**)";
+        return $"/{string.Concat(path.Select(c => c is '*' or '?' or '[' or ']' or '\\' ? $"\\{c}" : c.ToString()))}";
     }
 
     private static List<string> EditShellArgs(string[] deny)

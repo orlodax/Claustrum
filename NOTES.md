@@ -7680,6 +7680,7 @@ compared: sealed, 2.1.358 still lists its built-in ones, and without the tools t
 - *The email address.* Claude Code tells every session the signed-in account's address, sealed or not, with an instruction not to pass
   it on. No documented option removes it (`IS_DEMO=1` only hides it on screen). `CLAUDE_CODE_USER_EMAIL` looks like it might
   replace it, but it is undocumented and would mean stating a false identity to the vendor, so it is not used.
+- *A file inside the working directory* is readable unless `SealedStart.ClosedFiles` names it, and then only its file tools are stopped.
 - *A shell.* A role with Bash can `cat` whatever the user can. Sealing removes what is handed over, not what can be fetched.
 - *The working directory's path*, the platform and the date are in the environment block.
 - *Managed settings* of an organisation still apply, by design of both flags.
@@ -7694,7 +7695,7 @@ is not read as a report, or a quoted `needs_input` would turn a finished run int
 
 `metaconcert/members/` is a pinned copy of the member files of github.com/orlodax/metaconcert, at the commit in `metaconcert/COMMIT`.
 They are edited there and copied here, never the other way. The design of the command they are for is `CLAUSTRUM.md` in that repository;
-what exists so far is what every member run needs, with no CLI verb yet.
+what exists so far is what every member run needs, and the reasoning path (its own section below).
 
 In Claude Code an agent directs a run: it reads everything and is trusted to leave things out. Here a program does, and the point is
 that leaving out takes no discipline:
@@ -7753,3 +7754,54 @@ Refused whole, with the reason and the cost on the receipt, because the structur
   before it starts a reader that relies on the split.
 
 What it cannot see is a member that writes the idea inside the problem in plain prose. That is the splitter's own LEAK CHECK, and a judgement.
+
+## Metaconcert: the reasoning path (2026-12-26)
+
+`claustrum metaconcert reasoning <file>`: split, readers side by side, compare, draw, report. `Metaconcert/Reasoning/`. In Claude Code an agent
+runs the same path from metaconcert's `reasoning.md` and its scripts; what that agent judges by reading is settled here by something a program can see:
+
+| Question | Settled by |
+|---|---|
+| does the problem give the idea away | the first word of the splitter's LEAK CHECK, a passage of the idea copied into the problem or the constraints, or `LEAK` on the explorer's first line. The first two mean one more split, with the piece `leaked`; whatever is still so, the report says |
+| is the split whole | a section left out, or cut short because two could not be told apart, means one more split. Still so: the readers do without it and the report says it. A second split that has no idea or no problem never takes the place of a first one that had both |
+| what of IDEA goes on | its numbered items, and the list under one that ends with a colon. A remark there on who proposed what reached the critic in the first real run |
+| is there anything to examine | `NO IDEA`: nobody else is started |
+| who checks facts | the verifier, when a claim is tagged `[public]`, has a tag nobody can read, or the person named a `--repo`. Otherwise it is not paid for and the report says what was not checked |
+| who had already thought of it | the comparer's label, and only the person's own words cover a point: `covered agent` is "only the agent said it" |
+
+**A missing part is said where it is missing.** An empty heading reads as "clean", so "found nothing" is printed only when somebody looked. Each of
+these has its own sentence, in the report and on the page:
+
+- a reader that failed, or whose answer has no finding and none of the sections one would be in (an empty answer, "I could not open the file");
+- a finding that was named or started and could not be read;
+- a check that settled nothing (NOT CHECKED filled in, HOLDS empty), and one that left out a claim it was meant to settle. What only the author
+  knows is always on that list and is not a gap;
+- a comparison nobody made, or whose labels cannot be read. Then the headings "not considered" and "touched" are left out when empty: empty, they
+  would say the person had thought of everything.
+
+A failed reader never stops the others; a failed split stops the run; a map that cannot be drawn is asked for once more, then every finding stands
+beside the problem.
+
+**Reading for the person is the opposite of cutting for a member.** `OutputCutter` gives a doubtful passage to nobody. `FindingReader` keeps it: a
+finding under a translated heading, without bold, with a dash or its claim on the next line, or under an id another reader used first is still a
+finding. Left out are the sections in which the member's own output format shows no finding (DROPPED, HOLDS), and any unknown one after FIRST.
+`MapPlan` does the same with what the mapper forgot or misplaced.
+
+**The text can lie in the repository the verifier works in** (`reasoning docs/plan.md --repo .`), and the verifier must not read it: the reasons are
+on its `never` list. The path is closed to it by a rule (`SealedStart.ClosedFiles`). Measured 2026-12-26: with the rule Read refuses the file, Grep
+does not find its words and Glob does not list it; without it all three do. A second copy of the text in that repository stays readable.
+
+**The page and the fixed sentences ship with the members**, in `metaconcert/map/`: metaconcert's `map.py` reads the same two files. Measured
+2026-12-26 on one set of real answers: same page data and same report as `map.py`. The two read answers with the same rules, written twice: a
+change to one is a change to both.
+
+**What is left behind.** The run folder is emptied when the run ends, by an error or a cancel too, but for `receipts.jsonl`; `--keep` leaves it all.
+Only a forced exit (a second Ctrl-C, a kill, a crash) leaves the text there: the hint for the second Ctrl-C says so and names the folder. The map
+goes to `~/.metaconcert/maps/` (mode 600, never over another) and a row to `~/.metaconcert/reasoning.md`, the skill's own ledger. The row names the
+map's file and not its title, since the ledger outlives a deleted map. A map or a row that cannot be written costs a warning and never the report. A failed member's message is shown as one line and never when it is its raw
+stream, which holds the text examined.
+
+Limits: a text over 400,000 characters is refused, since a member would read a part of it and not say which; the pages of a PDF are not counted.
+Headings and fixed sentences are Italian or English, whichever the findings are in. Only the person's own `claustrum.json` counts, for the timeout and
+for where `claude` is: the text may lie in a repository somebody else configured. In a job tree the cost is not charged to the tree's budget.
+A live run took 80 to 90 seconds and about $0.35 to $0.70 at list price.

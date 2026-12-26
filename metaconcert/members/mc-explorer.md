@@ -41,8 +41,8 @@ address or a phrase copied from the material: search the general question.
 - At most seven findings in all, the ones most likely to be missed. After the bold
   sentence, at most 40 words. Each must be specific to THIS problem: if it would
   fit any problem ("consider the costs"), delete it.
-- If the problem is written so that only one solution fits, say so first: the
-  split has leaked.
+- If the problem is written so that only one solution fits, the split has leaked:
+  write `LEAK` alone on the first line, above every heading, and go on.
 
 Your findings are shown to the human word for word. Write them in `language`, in
 plain words, for someone who has not read this file: no role names, no section

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Metaconcert</title>
+<style>
+/* Claustrum's look: its terminal splash and the cover of newsletter 008. Green is the
+   reasoning itself; every other colour is a kind of finding. */
+:root{
+  --bg:#05070a; --panel:#0b1118; --line:#153826; --line-hi:#1f6a3f;
+  --ink:#b9c8bd; --ink-hi:#e6f2e8; --quiet:#86a091; --g:#39ff88; --g-2:#21c55d; --g-dim:#0f3d24;
+  --absent:#ff6b6b; --agent:#5fd7ff; --touched:#b9a3ff; --bends:#ffb454; --facts:#ff8ad4; --other:#b9c8bd;
+  --mono:"JetBrains Mono","JetBrainsMono NF","JetBrainsMono Nerd Font",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:15px/1.55 var(--mono);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:1400px;padding:36px 24px 120px}
+::selection{background:var(--g);color:#031008}
+h1{font-size:clamp(1.35rem,2.7vw,2rem);line-height:1.25;font-weight:700;letter-spacing:-.01em;color:var(--g);text-shadow:0 0 10px rgba(57,255,136,.35);margin:0 0 14px}
+h1 .ps{color:var(--g-2);font-weight:400}
+h1 .cur{display:inline-block;width:.55em;height:1em;margin-left:.2em;background:var(--g);vertical-align:-.12em}
+.idea{max-width:74ch;color:var(--ink-hi);margin:0 0 36px}
+.gap{max-width:74ch;color:var(--quiet);margin:-22px 0 36px}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer}
+:focus-visible{outline:1px solid var(--g);outline-offset:3px}
+
+.legend{display:grid;grid-template-columns:1fr 330px 1fr;gap:0 72px;align-items:start;margin-bottom:34px;font-size:.93rem}
+.legend>div:first-child{text-align:right}
+.legend>div:last-child{grid-column:3}
+.legend button{display:inline-flex;gap:10px;align-items:center;padding:3px 0;color:var(--quiet);text-align:left}
+.legend button:hover{color:var(--ink-hi)}
+.legend .set{display:flex;flex-direction:column;align-items:flex-start}
+.legend>div:first-child .set{align-items:flex-end}
+.legend button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.legend h2{font-size:1rem;line-height:1.4;font-weight:700;color:var(--ink-hi);margin:0 0 4px}
+.sign{flex:none;display:block;width:16px;height:16px;color:var(--c)}
+
+#field{position:relative}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#wires path{fill:none}
+.thread{stroke:var(--g);stroke-width:1.5;filter:drop-shadow(0 0 4px rgba(57,255,136,.55))}
+.rail{stroke:var(--line-hi);stroke-width:1}
+.wire{stroke:var(--c);stroke-width:1;opacity:.6}
+.wire.on{opacity:1;stroke-width:1.5}
+.row{position:relative;display:grid;grid-template-columns:1fr 330px 1fr;gap:0 72px;align-items:center;margin-bottom:24px}
+.side{display:flex;flex-direction:column;gap:4px;min-width:0}
+.step{position:relative;background:var(--panel);border:1px solid var(--g-2);padding:13px 16px 14px}
+.step.unanswered{border:1px dashed var(--line-hi)}
+.step h3{font-size:1rem;line-height:1.35;font-weight:700;color:var(--ink-hi);margin:0 0 5px;text-wrap:balance}
+.step p{margin:0;font-size:.87rem;line-height:1.5}
+.step .by{margin-top:9px;color:var(--agent);font-size:.8rem}
+.link{position:relative;width:max-content;margin:0 auto 24px;background:var(--bg);padding:0 8px;font-size:.87rem;color:var(--g-2)}
+
+details{--c:var(--other);min-width:0;border:1px solid transparent;scroll-margin:24px}
+summary{display:flex;gap:10px;align-items:center;padding:5px 9px;list-style:none;cursor:pointer;line-height:1.35;font-size:.93rem}
+summary::-webkit-details-marker{display:none}
+summary:hover{background:var(--panel);color:var(--ink-hi)}
+.left summary{flex-direction:row-reverse;text-align:right}
+.name{flex:1;min-width:0;text-wrap:balance}
+.first .name{font-weight:700;color:var(--ink-hi)}
+.tag{display:block;font-size:.8rem;font-weight:400;color:var(--c)}
+details[open]{background:var(--panel);border-color:var(--c)}
+details[open] summary{text-align:left;flex-direction:row;color:var(--ink-hi)}
+.open{padding:4px 15px 15px;overflow-wrap:anywhere;font-size:.87rem}
+.open p{margin:0 0 10px}
+.open strong,.open .claim{font-weight:700;color:var(--ink-hi)}
+blockquote{margin:0 0 10px;padding-left:12px;border-left:1px solid var(--c)}
+blockquote cite{display:block;font-style:normal;font-size:.92em;color:var(--quiet)}
+.open code{font-family:inherit;color:var(--bends)}
+a{color:var(--g);text-underline-offset:3px}
+.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.marks button{border:1px solid var(--line-hi);padding:3px 10px;color:var(--g)}
+.marks button:hover{background:var(--g-dim)}
+.marks button[aria-pressed=true]{background:var(--g);color:#031008;border-color:var(--g)}
+.hide{display:none!important}
+
+.notes{max-width:80ch;margin:44px auto 0}
+.notes h2{font-size:1rem;line-height:1.4;font-weight:700;color:var(--ink-hi);margin:28px 0 6px}
+#bar{position:fixed;inset:auto 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;align-items:center;padding:11px 24px;background:rgba(5,7,10,.94);border-top:1px solid var(--line-hi);font-size:.93rem}
+#bar button{background:var(--g);color:#031008;padding:5px 16px;font-weight:700}
+#copied{width:min(64ch,100%);background:var(--panel);color:var(--ink-hi);border:1px solid var(--line-hi);padding:8px;font:inherit}
+
+@media (max-width:1079px){
+  body{padding:24px 16px 120px}
+  .legend{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+  .legend>div:first-child{text-align:left}
+  .legend>div:first-child .set{align-items:flex-start}
+  .row{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding-left:26px;margin-bottom:16px}
+  .row .step{order:-1}
+  .link{margin:0 0 16px 26px;padding:0}
+  .side:empty{display:none}
+  .side{gap:2px;padding-left:30px}
+  .left summary{flex-direction:row;text-align:left}
+}
+@media (prefers-reduced-motion:no-preference){
+  h1 .cur{animation:blink 1.05s steps(1) infinite}
+  .draw{animation:draw 1.1s ease-out}
+  @keyframes blink{50%{opacity:0}}
+  @keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+}
+</style>
+</head>
+<body>
+<h1><span class="ps" aria-hidden="true">$ </span><span id="title"></span><span class="cur" aria-hidden="true"></span></h1>
+<p class="idea" id="idea"></p>
+<div class="legend" id="legend"></div>
+<main id="field"><svg id="wires" aria-hidden="true"></svg></main>
+<section class="notes" id="notes"></section>
+<div id="bar" class="hide" role="status"></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const T = {
+  it: {start:'Parti da qui', open:`Proposta di ${D.agent}, a cui non hai risposto`, taken:`Proposta di ${D.agent}, che hai ripreso`,
+    you:'Tu', Left:'Che cosa resta', Searched:'Parole cercate', same:'Lo stesso punto, da due lettori che non si vedevano',
+    sameNote:'Sono modelli simili, quindi conta poco e non è una prova.',
+    marks:['Non l\'avevo visto','Lo sapevo già','Fuori tema'], changed:'Mi ha fatto cambiare qualcosa', count:n=>n===1?'1 rilievo segnato':n+' rilievi segnati',
+    copy:`Copia per ${D.agent}`, copied:'Copiato: incollalo nella chat', byHand:'Copia questo testo e incollalo nella chat:', head:'I miei segni sulla mappa'},
+  en: {start:'Start here', open:`${D.agent}'s proposal, which you did not answer`, taken:`${D.agent}'s proposal, which you took up`,
+    you:'You', Left:'What is left', Searched:'Words searched', same:'The same point, from two readers who could not see each other',
+    sameNote:'They are similar models, so it counts for a little and proves nothing.',
+    marks:['I had not seen it','I knew it','Beside the point'], changed:'It changed something', count:n=>n===1?'1 finding marked':n+' findings marked',
+    copy:`Copy for ${D.agent}`, copied:'Copied: paste it in the chat', byHand:'Copy this text and paste it in the chat:', head:'My marks on the map'},
+}[D.lang];
+Object.assign(T, D.titles);
+document.documentElement.lang = D.lang;
+const LEFT = ['absent','agent','touched'], RIGHT = ['bends','facts','other'];
+const SIGN = { // one shape each, so colour is never the only difference
+  absent:'<circle cx="9" cy="9" r="6" stroke-dasharray="3 2.6"/>',
+  agent:'<path d="M3 4h12v8H9l-4 3v-3H3z"/>',
+  touched:'<circle cx="9" cy="9" r="6"/><path d="M9 3a6 6 0 0 1 0 12z" fill="currentColor"/>',
+  bends:'<path d="M9 1.5v4c0 4 5 3 5 6.500 0 2-2 2-2 4.500"/>',
+  facts:'<path d="M3 6.500h12M3 11.500h12M12 2.500l-6 13"/>',
+  other:'<path d="M9 3v12M3 9h12"/>',
+};
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const sign = g => { const s = $('span'); s.innerHTML = `<svg class="sign" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${SIGN[g]}</svg>`; return s.firstChild; };
+
+function inline(node, text) {
+  const rx = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:[^\s)]+)\)/g; let at = 0, m;
+  while ((m = rx.exec(text))) {
+    node.append(text.slice(at, m.index)); at = rx.lastIndex;
+    if (m[1]) node.append($('strong', '', m[1]));
+    else if (m[2]) node.append($('code', '', m[2]));
+    else { const a = $('a', '', m[3]); a.href = m[4]; a.target = '_blank'; a.rel = 'noreferrer'; node.append(a); }
+  }
+  node.append(text.slice(at)); return node;
+}
+function speaker(ref) {
+  const t = ref.match(/^([UA])\d+$/); return t ? (t[1] === 'U' ? T.you : D.agent) : ref;
+}
+function body(box, text) {
+  for (const raw of text.split('\n')) {
+    const line = raw.trim(); if (!line) continue;
+    if (line.startsWith('>')) {
+      let quote = line.replace(/^>\s*/, ''); if (!quote) continue;
+      const m = quote.match(/\s*[-–—]?\s*[\[(]([^\[\]()]+)[\])](?:,.*)?\s*$/);
+      const q = $('blockquote', '', m ? quote.slice(0, m.index) : quote);
+      if (m) q.append($('cite', '', speaker(m[1])));
+      box.append(q);
+    } else {
+      const m = line.match(/^(Left|Searched):\s*(.*)$/);
+      if (m) { const p = $('p'); p.append($('strong', '', T[m[1]] + ': ')); inline(p, m[2]); box.append(p); }
+      else box.append(inline($('p'), line));
+    }
+  }
+}
+
+const marks = {};
+function finding(id) {
+  const f = D.items[id], d = $('details'); d.id = id; d.dataset.group = f.group;
+  d.style.setProperty('--c', `var(--${f.group === 'covered' ? 'other' : f.group})`);
+  const s = $('summary'), n = $('span', 'name', f.name);
+  if (D.first.includes(id)) { d.classList.add('first'); n.append($('span', 'tag', T.start)); }
+  s.append(sign(f.group === 'covered' ? 'touched' : f.group), n); d.append(s);
+  const o = $('div', 'open'); o.append(inline($('p', 'claim'), f.claim));
+  body(o, f.text); body(o, f.proof);
+  const row = $('div', 'marks');
+  [...T.marks, T.changed].forEach((label, i) => {
+    const b = $('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => {
+      const m = marks[id] ||= {};
+      if (i < 3) m.what = m.what === i ? undefined : i; else m.changed = !m.changed;
+      [...row.children].forEach((c, k) => c.setAttribute('aria-pressed', String(k < 3 ? m.what === k : !!m.changed)));
+      bar();
+    };
+    row.append(b);
+  });
+  o.append(row); d.append(o); return d;
+}
+function bar() {
+  const box = document.getElementById('bar'), used = Object.entries(marks).filter(([, m]) => m.what != null || m.changed);
+  box.classList.toggle('hide', !used.length); box.replaceChildren($('span', '', T.count(used.length)));
+  const b = $('button', '', T.copy); box.append(b);
+  const list = test => used.filter(([, m]) => test(m)).map(([id]) => `«${D.items[id].name}»`).join(', ');
+  const text = [`${T.head} (${D.title}):`, ...[...T.marks.map((l, i) => [l, m => m.what === i]), [T.changed, m => m.changed]]
+    .map(([l, t]) => [l, list(t)]).filter(([, v]) => v).map(([l, v]) => `- ${l}: ${v}`)].join('\n');
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); b.textContent = T.copied; }
+    catch { const a = $('textarea'); a.id = 'copied'; a.readOnly = true; a.rows = 5; a.value = text; box.replaceChildren($('span', '', T.byHand), a); a.select(); }
+  };
+}
+
+document.title = D.title;
+(function decode(el, text) { // the splash of Claustrum: noise that settles from left to right
+  el.textContent = text; el.parentNode.setAttribute('aria-label', text);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const pool = '░▒▓█╬╦╩╠╣═║01', frames = 26;
+  (function step(f) {
+    const settled = f * (text.length + 6) / frames - 3;
+    el.textContent = [...text].map((c, i) => c === ' ' || i < settled ? c : pool[Math.random() * pool.length | 0]).join('');
+    if (f < frames) setTimeout(step, 32, f + 1);
+  })(0);
+})(document.getElementById('title'), D.title);
+document.getElementById('idea').textContent = D.idea;
+if (D.notes.length) document.getElementById('idea').after($('p', 'gap', D.notes.join(' ')));
+const all = Object.keys(D.items), field = document.getElementById('field');
+const partner = {}; D.same.forEach(([a, b]) => { partner[b] = a; });
+const order = (groups, step) => {
+  const ids = all.filter(k => D.items[k].step === step && groups.includes(D.items[k].group))
+    .sort((a, b) => groups.indexOf(D.items[a].group) - groups.indexOf(D.items[b].group));
+  for (const k of [...ids]) if (partner[k] && ids.includes(partner[k])) { ids.splice(ids.indexOf(k), 1); ids.splice(ids.indexOf(partner[k]) + 1, 0, k); }
+  return ids;
+};
+
+const legend = document.getElementById('legend');
+[[T.left, LEFT], [T.right, RIGHT]].forEach(([title, groups]) => {
+  const col = $('div'); col.append($('h2', '', title)); const set = $('div', 'set');
+  groups.forEach(g => {
+    const n = all.filter(k => D.items[k].group === g).length; if ((g === 'other' || g === 'agent') && !n) return;
+    const b = $('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'true'); b.style.setProperty('--c', `var(--${g})`);
+    b.append(sign(g), `${T[g]} (${n})`);
+    b.onclick = () => {
+      const on = b.getAttribute('aria-pressed') === 'false'; b.setAttribute('aria-pressed', String(on));
+      document.querySelectorAll(`#field [data-group="${g}"]`).forEach(d => d.classList.toggle('hide', !on)); wire();
+    };
+    set.append(b);
+  });
+  col.append(set); legend.append(col);
+});
+
+const rows = D.steps.map(step => {
+  const left = order(LEFT, step.id), right = order(RIGHT, step.id);
+  const W = step.link ? $('div', 'link', step.link) : null;
+  if (W) field.append(W);
+  const row = $('div', 'row'), L = $('div', 'side left'), R = $('div', 'side right'), S = $('div', 'step');
+  S.append($('h3', '', step.name), $('p', '', step.text));
+  if (step.who !== 'human') { S.classList.toggle('unanswered', step.who !== 'agent'); S.append($('p', 'by', step.who === 'agent' ? T.taken : T.open)); }
+  left.forEach(k => L.append(finding(k))); right.forEach(k => R.append(finding(k)));
+  row.append(L, S, R); field.append(row); return {S, L, R, W};
+});
+
+const notes = document.getElementById('notes'), done = all.filter(k => D.items[k].group === 'covered');
+if (D.same.length) {
+  notes.append($('h2', '', T.same));
+  D.same.forEach(([a, b]) => notes.append($('p', '', `«${D.items[a].name}», «${D.items[b].name}». ${T.sameNote}`)));
+}
+if (done.length) { notes.append($('h2', '', T.covered)); done.forEach(k => notes.append(finding(k))); }
+
+let fresh = true;
+function wire() {
+  const svg = document.getElementById('wires'), o = field.getBoundingClientRect(), narrow = innerWidth < 1080; let out = '';
+  const at = e => { const r = e.getBoundingClientRect(); return {l: r.left - o.left, r: r.right - o.left, t: r.top - o.top, b: r.bottom - o.top, x: (r.left + r.right) / 2 - o.left, y: (r.top + r.bottom) / 2 - o.top}; };
+  const px = n => Math.round(n) + .5; // one-pixel lines stay sharp
+  const boxes = rows.map(({S}) => at(S)), mid = px(boxes[0].x);
+  const d = narrow
+    ? `M6.5 ${px(boxes[0].y)} V${px(boxes.at(-1).y)}` + boxes.map(b => `M6.5 ${px(b.y)} H${b.l}`).join('')
+    : boxes.slice(1).map((b, i) => `M${mid} ${boxes[i].b} V${b.t}`).join('');
+  out += `<path class="thread${fresh ? ' draw' : ''}" pathLength="1" d="${d}"/>`; fresh = false;
+  rows.forEach(({S, L, R}, i) => {
+    const b = boxes[i], shown = side => [...side.children].filter(f => !f.classList.contains('hide'));
+    const tree = (list, x, from, tip) => { // one rail beside the step, one branch per finding
+      if (!list.length) return;
+      const ys = list.map(f => px(at(f.firstChild).y));
+      out += `<path class="rail" d="${from(ys)}M${x} ${Math.min(...ys, narrow ? Infinity : px(b.y))} V${Math.max(...ys, narrow ? -Infinity : px(b.y))}"/>`;
+      list.forEach((f, k) => { out += `<path class="wire${f.open ? ' on' : ''}" style="--c:${getComputedStyle(f).getPropertyValue('--c')}" d="M${x} ${ys[k]} H${tip(at(f))}"/>`; });
+    };
+    if (narrow) { const x = px(b.l + 14); tree([...shown(L), ...shown(R)], x, ys => `M${x} ${b.b} V${ys[0]}`, h => h.l + 2); return; }
+    tree(shown(L), px(b.l - 30), () => `M${b.l} ${px(b.y)} H${px(b.l - 30)}`, h => h.r);
+    tree(shown(R), px(b.r + 30), () => `M${b.r} ${px(b.y)} H${px(b.r + 30)}`, h => h.l);
+  });
+  svg.innerHTML = out;
+}
+new ResizeObserver(wire).observe(field); addEventListener('resize', wire);
+document.addEventListener('toggle', wire, true); wire();
+</script>
+</body>
+</html>
