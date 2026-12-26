@@ -115,8 +115,11 @@ public sealed class ClaudeSessionResumeEndToEndTests : IDisposable
 
     private async Task<(int Code, string Output)> RunFakeAsync(string[] args)
     {
-        System.Diagnostics.ProcessStartInfo info = new(repo.ScriptPath) { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
-        foreach (string arg in args)
+        // Read by sh and not executed: another test forking just then can still hold the new file open for writing, and Linux refuses to
+        // execute it ("Text file busy", CI 2026-12-26).
+        bool direct = OperatingSystem.IsWindows();
+        System.Diagnostics.ProcessStartInfo info = new(direct ? repo.ScriptPath : "/bin/sh") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (string arg in direct ? args : [repo.ScriptPath, .. args])
             info.ArgumentList.Add(arg);
 
         using System.Diagnostics.Process process = System.Diagnostics.Process.Start(info) ?? throw new InvalidOperationException("fake claude did not start");
