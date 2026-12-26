@@ -20,7 +20,8 @@ public sealed class ProcessRunner(IPlatform platform)
         Action<string>? onStreamLine,
         TimeSpan? timeout,
         CancellationToken cancellationToken,
-        IProcessLive? live = null)
+        IProcessLive? live = null,
+        Action<int, DateTimeOffset>? onStarted = null)
     {
         ProcessStartInfo startInfo = StartInfoFor(spec, backendConfig, envPassthroughAll);
 
@@ -41,6 +42,7 @@ public sealed class ProcessRunner(IPlatform platform)
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         System.Diagnostics.Process process = Launch(startInfo, pumps);
+        Announce(process, onStarted);
 
         using PausableDeadline deadline = new(timeout);
         live?.Attach(deadline);
@@ -131,6 +133,7 @@ public sealed class ProcessRunner(IPlatform platform)
                 try
                 {
                     process = Launch(StartInfoFor(next, backendConfig, envPassthroughAll), pumps);
+                    Announce(process, onStarted);
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
                 }
@@ -168,6 +171,21 @@ public sealed class ProcessRunner(IPlatform platform)
             stopwatch.Elapsed,
             lastTurn,
             failure);
+    }
+
+    private static void Announce(System.Diagnostics.Process process, Action<int, DateTimeOffset>? onStarted)
+    {
+        if (onStarted is null)
+            return;
+
+        try
+        {
+            onStarted(process.Id, process.StartTime.ToUniversalTime());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Gone already: there is nothing left for anybody to find.
+        }
     }
 
     // The session hears why (its conversation and live.json end there), and the reason goes to stderr.log too, where a post-mortem looks.

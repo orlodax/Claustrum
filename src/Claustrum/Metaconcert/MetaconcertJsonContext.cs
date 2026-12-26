@@ -14,4 +14,5 @@ namespace Claustrum.Metaconcert;
 [JsonSerializable(typeof(DiagnosisRoster))]
 [JsonSerializable(typeof(DiagnosisAnswer))]
 [JsonSerializable(typeof(MemberResult))]
+[JsonSerializable(typeof(MemberProcess))]
 internal sealed partial class MetaconcertJsonContext : JsonSerializerContext;

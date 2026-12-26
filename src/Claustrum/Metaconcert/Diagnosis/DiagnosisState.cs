@@ -59,6 +59,12 @@ internal sealed record DiagnosisState
 
     public string? Commit { get; init; }
 
+    /// <summary>The branch the change is on, or is meant for while there is none.</summary>
+    public string Branch { get; init; } = "";
+
+    /// <summary>A builder has been started on the copy, which may so hold a change that is nowhere else.</summary>
+    public bool Built { get; init; }
+
     /// <summary>What git said when it refused the builder's change, which then is in the copy and on no branch.</summary>
     public string? CommitFailure { get; init; }
 
@@ -68,6 +74,12 @@ internal sealed record DiagnosisState
 
     /// <summary>What the current question is about, as a member or git said it.</summary>
     public string? Why { get; init; }
+
+    /// <summary>What the member that ran the test observed, for the question about a test that gave no result.</summary>
+    public string? Seen { get; init; }
+
+    /// <summary>Codes a ranking names and no readable entry carries.</summary>
+    public string[] Unread { get; init; } = [];
 
     public bool LedgerWritten { get; init; }
 

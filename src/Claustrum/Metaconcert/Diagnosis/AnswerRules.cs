@@ -31,25 +31,42 @@ internal static class AnswerRules
             : null;
     }
 
-    private static string[] Verbs(DiagnosisState state, DiagnosisRoster roster) => state.Pause!.Kind switch
+    private static string[] Verbs(DiagnosisState state, DiagnosisRoster roster)
     {
-        PauseKind.Choose => ["--test", "--stop"],
-        PauseKind.TestFailed or PauseKind.Inconclusive => CanAskForAnotherTest(state, roster)
-            ? ["--go", "--another-test", "--choose-again", "--stop"]
-            : ["--go", "--choose-again", "--stop"],
-        PauseKind.MapUnclear => ["--go", "--map-again", "--stop"],
-        _ => ["--go", "--stop"],
-    };
+        return state.Pause!.Kind switch
+        {
+            PauseKind.Choose => ["--test", "--stop"],
+            PauseKind.TestFailed or PauseKind.Inconclusive => CanAskForAnotherTest(state, roster)
+                ? ["--go", "--another-test", "--choose-again", "--stop"]
+                : ["--go", "--choose-again", "--stop"],
+            PauseKind.MapUnclear => ["--go", "--map-again", "--stop"],
+            _ => ["--go", "--stop"],
+        };
+    }
 
-    public static bool CanAskForAnotherTest(DiagnosisState state, DiagnosisRoster roster) =>
-        roster.In("falsify").Length > 0 && state.Chosen is not null && roster.Find(DiagnosisSteps.Chosen(state).Member) is not null;
+    public static bool CanAskForAnotherTest(DiagnosisState state, DiagnosisRoster roster) => WhyNoOtherTest(state, roster) is null;
+
+    /// <summary>
+    /// Why no other test can be asked for, or null when one can. Its author must take <c>test-wanted</c> in its own file: the program
+    /// adds no words to a member's prompt.
+    /// </summary>
+    public static string? WhyNoOtherTest(DiagnosisState state, DiagnosisRoster roster)
+    {
+        if (roster.In("falsify").Length == 0)
+            return "no member of this run runs tests";
+        if (state.Chosen is null || roster.Find(DiagnosisSteps.Chosen(state).Member) is not { } author)
+            return "whoever wrote it is not in this run";
+        return author.File.Receives.Contains("test-wanted") ? null : $"{author.Name}, who wrote this one, does not take `test-wanted` in its file";
+    }
 
     /// <summary>The hypotheses still to choose among: a test that ruled one out leaves it out, and nothing writes a new ranking.</summary>
-    public static Hypothesis[] Offered(DiagnosisState state) =>
-    [
-        .. state.Hypotheses.Where(hypothesis => !state.Tests.Any(test =>
-            test.Round == state.RankedRound && test.Number == hypothesis.Number && test.Outcome == TestOutcome.Died)),
-    ];
+    public static Hypothesis[] Offered(DiagnosisState state)
+    {
+        return [
+            .. state.Hypotheses.Where(hypothesis => !state.Tests.Any(test =>
+                test.Round == state.RankedRound && test.Number == hypothesis.Number && test.Outcome == TestOutcome.Died)),
+        ];
+    }
 
     /// <summary>Whether the choice must also say which hypothesis is the person's: once a ranking, where there is anything to compare.</summary>
     public static bool AsksSameAs(DiagnosisState state, bool hunch) => !state.Matched && (hunch || state.EarlierClaim);
@@ -80,7 +97,7 @@ internal static class AnswerRules
     {
         PauseKind kind = state.Pause!.Kind;
         string[] asking = state.Asking;
-        state = state with { Pause = null, Why = null, Asking = [] };
+        state = state with { Pause = null, Why = null, Seen = null, Asking = [] };
         if (answer.Stop)
             return DiagnosisSteps.End(state, "you stopped it");
 

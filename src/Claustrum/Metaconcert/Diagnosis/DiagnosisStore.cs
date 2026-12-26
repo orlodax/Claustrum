@@ -12,14 +12,18 @@ internal sealed class DiagnosisStore(RunFolder folder)
 
     public bool Exists => File.Exists(StatePath);
 
-    public DiagnosisState Load() =>
-        Read(StatePath, MetaconcertJsonContext.Default.DiagnosisState) ?? throw new MetaconcertException($"run {folder.Id} is not a diagnosis, or its state is gone");
+    public DiagnosisState Load()
+    {
+        return Read(StatePath, MetaconcertJsonContext.Default.DiagnosisState) ?? throw new MetaconcertException($"run {folder.Id} is not a diagnosis, or its state is gone");
+    }
 
     public void Save(DiagnosisState state) => Write(StatePath, state, MetaconcertJsonContext.Default.DiagnosisState);
 
-    public DiagnosisRoster Roster() =>
-        Read(Path.Combine(folder.Path, "members.json"), MetaconcertJsonContext.Default.DiagnosisRoster)
-        ?? throw new MetaconcertException($"run {folder.Id} has lost the list of its members");
+    public DiagnosisRoster Roster()
+    {
+        return Read(Path.Combine(folder.Path, "members.json"), MetaconcertJsonContext.Default.DiagnosisRoster)
+            ?? throw new MetaconcertException($"run {folder.Id} has lost the list of its members");
+    }
 
     public void Save(DiagnosisRoster roster) => Write(Path.Combine(folder.Path, "members.json"), roster, MetaconcertJsonContext.Default.DiagnosisRoster);
 
@@ -40,12 +44,20 @@ internal sealed class DiagnosisStore(RunFolder folder)
 
     public void WriteFinal(string text) => WriteText(Path.Combine(folder.Path, "final.md"), text);
 
-    public string Final() => File.ReadAllText(Path.Combine(folder.Path, "final.md"));
+    /// <summary>The report of an ended run; null when the process died before it could be written.</summary>
+    public string? Final()
+    {
+        string path = Path.Combine(folder.Path, "final.md");
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
 
     /// <summary>What each member of the run was given and cost, in the order they finished.</summary>
-    public MemberReceipt[] Receipts() => !File.Exists(folder.Receipts)
-        ? []
-        : [.. File.ReadAllLines(folder.Receipts).Select(line => JsonSerializer.Deserialize(line, MetaconcertJsonContext.Default.MemberReceipt)).OfType<MemberReceipt>()];
+    public MemberReceipt[] Receipts()
+    {
+        return !File.Exists(folder.Receipts)
+            ? []
+            : [.. File.ReadAllLines(folder.Receipts).Select(line => JsonSerializer.Deserialize(line, MetaconcertJsonContext.Default.MemberReceipt)).OfType<MemberReceipt>()];
+    }
 
     /// <summary>Every answer the run keeps, of every step.</summary>
     public MemberResult[] Results()

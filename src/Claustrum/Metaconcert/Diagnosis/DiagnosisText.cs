@@ -20,6 +20,7 @@ internal static partial class DiagnosisText
         text.Append($"Repository: {state.Repository}, at commit {state.Base[..Math.Min(12, state.Base.Length)]} \"{subject}\"\n");
         text.Append("The members work in a copy of that commit. Your checkout is not touched: the one file written in it is\n");
         text.Append(".metaconcert/ledger.md, when the run ends.\n");
+        text.Append($"A change, if one is built, is left on the branch {state.Branch}.\n");
         if (uncommitted.Length > 0)
         {
             text.Append("\nNot committed, so no member will see it:\n");
@@ -42,13 +43,16 @@ internal static partial class DiagnosisText
     }
 
     /// <summary>The question of a pause that was asked by a step or an answer. The start's and a held passage's have their own.</summary>
-    public static string For(DiagnosisContext context, DiagnosisState state) => state.Pause!.Kind switch
+    public static string For(DiagnosisContext context, DiagnosisState state)
     {
-        PauseKind.Choose => Choose(context, state),
-        PauseKind.TestFailed or PauseKind.Inconclusive => Untested(context, state),
-        PauseKind.Questions => Questions(context, state),
-        _ => Map(state),
-    };
+        return state.Pause!.Kind switch
+        {
+            PauseKind.Choose => Choose(context, state),
+            PauseKind.TestFailed or PauseKind.Inconclusive => Untested(context, state),
+            PauseKind.Questions => Questions(context, state),
+            _ => Map(context, state),
+        };
+    }
 
     public static string Held(DiagnosisState state, string stopped, HeldPassage[] passages)
     {
@@ -65,9 +69,20 @@ internal static partial class DiagnosisText
         return Commands(text, state, "--go", "--stop");
     }
 
-    /// <summary>A member's prose with its own codes turned into the numbers the person chooses by.</summary>
-    public static string Plain(string prose, string member, Hypothesis[] hypotheses) => Code().Replace(prose, match =>
-        hypotheses.FirstOrDefault(one => one.Member == member && one.Code == match.Value) is { } named ? $"hypothesis {named.Number}" : match.Value);
+    /// <summary>
+    /// A member's prose with the codes of its own hypotheses turned into the numbers the person chooses by. Code, fenced or in backticks,
+    /// and a code that reads as the H2 database or an HTML heading stay as written (NOTES.md "Metaconcert: the diagnosis path").
+    /// </summary>
+    public static string Plain(string prose, string member, Hypothesis[] hypotheses)
+    {
+        CodeFences fences = new();
+        return string.Join('\n', prose.Split('\n').Select(line => fences.Outside(line) ? Code().Replace(line, Named) : line));
+
+        string Named(Match match) =>
+            match.Groups["code"] is { Success: true } code && hypotheses.FirstOrDefault(one => one.Member == member && one.Code == code.Value) is { } named
+                ? $"hypothesis {named.Number}"
+                : match.Value;
+    }
 
     private static string Choose(DiagnosisContext context, DiagnosisState state)
     {
@@ -78,8 +93,9 @@ internal static partial class DiagnosisText
 
         if (state.Tests.LastOrDefault() is { Outcome: TestOutcome.Died } died && died.Round == state.RankedRound)
         {
+            // What was observed when this one was tested, and not whatever a later test saw.
             text.Append($"The test ruled this one out: {died.Statement}\n");
-            if (pieces.Find("observation") is { } seen)
+            if (died.Seen is { } seen)
                 text.Append($"What was seen:\n{Observation(context, seen)}\n");
             text.Append('\n');
         }
@@ -96,6 +112,7 @@ internal static partial class DiagnosisText
         text.Append(offered.Length > 0 ? "\nThe hypotheses, as their author ranked them:\n" : "\nNo hypothesis is left: a test has ruled out every one.\n");
         foreach (Hypothesis hypothesis in offered)
             text.Append($"\n{Entry(hypothesis, state.Hypotheses)}");
+        Listed(text, "\nNot among them, since they could not be read", state.Unread);
         Listed(text, "\nRuled out by a test", [.. state.Hypotheses.Except(offered).Select(one => $"{one.Number}. {Plain(one.Statement, one.Member, state.Hypotheses)}")]);
 
         if (Sections.Find(pieces.Find("system-map") ?? "", "ASSUMPTIONS I AM SUPPLYING") is { Length: > 0 } assumed)
@@ -117,21 +134,23 @@ internal static partial class DiagnosisText
     {
         bool ran = state.Pause!.Kind == PauseKind.Inconclusive;
         Hypothesis chosen = DiagnosisSteps.Chosen(state);
-        StringBuilder text = Opening(state, ran ? "the test ran and does not say" : "the test cannot run as written");
+        StringBuilder text = Opening(state, ran ? "the test ran and does not say" : "there is no result of the test");
         text.Append($"The hypothesis: {Plain(chosen.Statement, chosen.Member, state.Hypotheses)}\n");
         text.Append($"Why: {state.Why}\n");
         if (chosen.Test.Length > 0)
-            text.Append($"\nThe test as written:\n{TextBlocks.Quoted(chosen.Test)}\n");
+            text.Append($"\nThe test as written:\n{TextBlocks.Quoted(Plain(chosen.Test, chosen.Member, state.Hypotheses))}\n");
         if (chosen.Outcome.Length > 0)
-            text.Append($"\nWhat its results would mean, as written:\n{TextBlocks.Quoted(chosen.Outcome)}\n");
-        if (ran && context.Folder.Pieces.Find("observation") is { } seen)
-            text.Append($"\nWhat was seen:\n{Observation(context, seen)}\n");
+            text.Append($"\nWhat its results would mean, as written:\n{TextBlocks.Quoted(Plain(chosen.Outcome, chosen.Member, state.Hypotheses))}\n");
+        if (state.Seen is { } seen)
+            text.Append($"\nWhat was answered:\n{Observation(context, seen)}\n");
 
-        bool another = AnswerRules.CanAskForAnotherTest(state, context.Roster);
+        string? none = AnswerRules.WhyNoOtherTest(state, context.Roster);
         text.Append("\nYou can go on with no evidence for it, ");
-        text.Append(another ? "ask for another test (whoever writes it is not told that you chose this one), " : "");
+        text.Append(none is null ? "ask for another test (whoever writes it is not told that you chose this one), " : "");
         text.Append("go back to the list, or stop.\n");
-        return Commands(text, state, [.. new[] { "--go", another ? "--another-test" : "", "--choose-again", "--stop" }.Where(option => option.Length > 0)]);
+        if (none is not null)
+            text.Append($"Another test cannot be asked for: {none}.\n");
+        return Commands(text, state, [.. new[] { "--go", none is null ? "--another-test" : "", "--choose-again", "--stop" }.Where(option => option.Length > 0)]);
     }
 
     private static string Questions(DiagnosisContext context, DiagnosisState state)
@@ -148,19 +167,19 @@ internal static partial class DiagnosisText
         return Commands(text, state, "--go", "--go --answers \"<your answers>\"", "--go --answers-file <file>", "--stop");
     }
 
-    private static string Map(DiagnosisState state)
+    private static string Map(DiagnosisContext context, DiagnosisState state)
     {
         bool wrong = state.Pause!.Kind == PauseKind.MapWrong;
         StringBuilder text = Opening(state, wrong ? "the builder found the map wrong" : "the builder did not say whether the map held");
         text.Append(state.Why is { Length: > 0 } why ? $"{TextBlocks.Quoted(why)}\n" : "It wrote no MAP CHECK.\n");
-        text.Append("\nNothing is committed.\n");
+        text.Append($"\nNothing is committed. What the builder changed is in {context.Tree.Path}, and nowhere else.\n");
         if (wrong)
         {
-            text.Append("Going on draws the map again, writes new hypotheses and asks you to choose again.\n");
+            text.Append("Going on drops it, draws the map again, writes new hypotheses and asks you to choose again.\n");
             return Commands(text, state, "--go", "--stop");
         }
 
-        text.Append("Going on keeps the change and attacks it; drawing the map again starts over from there and drops it.\n");
+        text.Append("Going on keeps the change and attacks it; drawing the map again drops it and starts over from there.\n");
         return Commands(text, state, "--go", "--map-again", "--stop");
     }
 
@@ -192,9 +211,9 @@ internal static partial class DiagnosisText
         StringBuilder text = new($"{hypothesis.Number}. {Plain(hypothesis.Statement, hypothesis.Member, all)}\n");
         Field("How it would happen", Plain(hypothesis.Mechanism, hypothesis.Member, all));
         Field("What else would be true", Plain(hypothesis.Predicts, hypothesis.Member, all));
-        Field("The test", hypothesis.Test);
-        Field("What its results would mean", hypothesis.Outcome);
-        Field("Cost of the test", hypothesis.Cost);
+        Field("The test", Plain(hypothesis.Test, hypothesis.Member, all));
+        Field("What its results would mean", Plain(hypothesis.Outcome, hypothesis.Member, all));
+        Field("Cost of the test", Plain(hypothesis.Cost, hypothesis.Member, all));
         Field("How likely, by its author", Plain(hypothesis.Prior, hypothesis.Member, all));
         return text.ToString();
 
@@ -205,8 +224,10 @@ internal static partial class DiagnosisText
         }
     }
 
-    private static string Observation(DiagnosisContext context, string observation) =>
-        TextBlocks.Quoted(TextBlocks.Capped(Sections.Find(observation, "RAW OBSERVATION") ?? observation, LongestObservation, context.Folder.Path));
+    private static string Observation(DiagnosisContext context, string observation)
+    {
+        return TextBlocks.Quoted(TextBlocks.Capped(Sections.Find(observation, "RAW OBSERVATION") ?? observation, LongestObservation, context.Folder.Path));
+    }
 
     private static string Forecast(string forecast)
     {
@@ -214,8 +235,10 @@ internal static partial class DiagnosisText
         return parts.Length == 0 ? forecast : string.Join("\n\n", parts);
     }
 
-    private static StringBuilder Opening(DiagnosisState state, string question) =>
-        new($"Diagnosis {state.Run}, pause {state.Pause!.Id}: {question}.\n\n");
+    private static StringBuilder Opening(DiagnosisState state, string question)
+    {
+        return new($"Diagnosis {state.Run}, pause {state.Pause!.Id}: {question}.\n\n");
+    }
 
     private static string Commands(StringBuilder text, DiagnosisState state, params string[] options)
     {
@@ -225,27 +248,38 @@ internal static partial class DiagnosisText
         return text.ToString();
     }
 
-    private static string Side(string held) => held switch
+    private static string Side(string held)
     {
-        "hunch" => "what you said you suspect",
-        "quarantine" => "what was set aside from the report",
-        "human-estimate" => "your estimate",
-        "model-delta" => "the builder's account of how the map differed",
-        _ => held,
-    };
+        return held switch
+        {
+            "hunch" => "what you said you suspect",
+            "quarantine" => "what was set aside from the report",
+            "human-estimate" => "your estimate",
+            "model-delta" => "the builder's account of how the map differed",
+            _ => held,
+        };
+    }
 
-    private static string Can(MemberFile member) =>
-        member.Edits ? "changes files in the copy"
-        : member.RunsCommands ? "reads the copy and runs commands"
-        : member.Tools.Contains("Grep") || member.Tools.Contains("Glob") ? "reads the copy"
-        : member.Tools.Any(tool => tool.StartsWith("Web", StringComparison.Ordinal)) ? "searches the web"
-        : "sees only what it is sent";
+    private static string Can(MemberFile member)
+    {
+        return member.Edits ? "changes files in the copy"
+            : member.RunsCommands ? "reads the copy and runs commands"
+            : member.Tools.Contains("Grep") || member.Tools.Contains("Glob") ? "reads the copy"
+            : member.Tools.Any(tool => tool.StartsWith("Web", StringComparison.Ordinal)) ? "searches the web"
+            : "sees only what it is sent";
+    }
 
-    private static string From(DiagnosisMember member) =>
-        member.FromRepository ? $"; from {member.Origin} of this repository{(member.Replaces ? ", replacing the one of that name" : "")}" : "";
+    private static string From(DiagnosisMember member)
+    {
+        return member.FromRepository ? $"; from {member.Origin} of this repository{(member.Replaces ? ", replacing the one of that name" : "")}" : "";
+    }
 
     private static int Order(string phase) => Array.IndexOf(phases, phase);
 
-    [GeneratedRegex(@"\bH[0-9]{1,2}\b")]
+    // A code alone in backticks is a code; other code is left whole. Then a bare one, unless what stands around it says it is something else.
+    [GeneratedRegex(@"`(?<code>H[0-9]{1,2})`|`+[^`]*`+"
+        + @"|(?<!(?i:in-memory|embedded)[ \t])\b(?<code>H[0-9]{1,2})\b"
+        + @"(?!(?:['’]s)?[ \t-]+(?i:database|db|console|driver|engine|server|dialect|mode|file|instance|jar|store|jdbc|heading|header|tag|element|title)s?\b)"
+        + @"(?![.:/][A-Za-z0-9])(?![ \t]+v?[0-9]+\.[0-9])")]
     private static partial Regex Code();
 }

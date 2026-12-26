@@ -7814,28 +7814,58 @@ A live run took 80 to 90 seconds and about $0.35 to $0.70 at list price.
 put when it started, so an upgrade or an edit between two questions changes nothing of what the person said go to.
 
 **A run across processes.** `state.json` is written after every step and every answer, each file whole or not at all. A finished member's answer is
-kept under its step (`done/<step>/<member>.json`), so a step repeated after a question, a failure or a kill starts only the rest; an answer that
-lacks the piece the step needs is dropped, or `continue` would read it again for ever. A process that moves a run holds `lock` open with no
-sharing, which the system releases when the process dies. An answer is claimed by creating `answers/<pause>.json`, after it is checked: a refused
-answer leaves the question open, a claimed one is never taken twice, and `continue` applies one whose process died before saving what it led to.
-A killed `claustrum` does not stop the backend processes it had started; `continue` does not look for them.
+kept under its step (`done/<step>/<member>.json`), so a step repeated after a question, a failure or a kill starts only the rest; it is saved before
+a cancel is looked at, or a signal that arrived as a member ended threw away what was paid for. An answer that lacks the piece the step needs is
+dropped, or `continue` would read it again for ever. A process that moves a run holds `lock` open with no sharing, which the system releases when
+the process dies. An answer is claimed by creating `answers/<pause>.json`, after it is checked: a refused answer leaves the question open, a claimed
+one is never taken twice, and `continue` applies one whose process died before saving what it led to.
 
-**The copy.** One linked worktree per run, `<claustrum home>/checkouts/<run>/<repository name>`, detached so that the person can check the result
-branch out. It is outside the run folder, where the held pieces are. Before a step that starts a member there, its files are put back to the step's
-commit (`reset --hard`, `clean -f -d`, ignored files kept), so what a test left behind is not built into the change. That is why it must first
-prove to be this repository's worktree: a `.git` file of its own, no prefix, the same common directory. A missing folder under a home that is
-itself a git repository would otherwise reset that one. Git runs there without the `GIT_DIR` family of variables. The builder's change is
-committed only when it is about to be attacked, with the repository's identity and hooks; a hook that refuses leaves it in the copy, `forget`
-then refuses without `--discard-change`, and the run attacks it uncommitted.
+**A member that outlives its claustrum.** `kill -9` leaves the backend process running, and a builder left so wrote into the copy the next builder
+was working in (walked 2026-12-26). Every member is recorded in `running/<job>.json` with its pid and start time while it runs
+(`RunOptions.OnProcessStarted`). Whoever moves or forgets a run first stops the tree of each recorded process that is certainly that one, and refuses
+where one may be and cannot be stopped. What it cannot find is a child that outlived a member which had already exited: there is no pid for it.
+
+**The copy.** One linked worktree per run, `<claustrum home>/checkouts/<run>/<repository name>`, with the home's links resolved, since what a member
+may not open is written as rules on these paths. Detached, so that the person can check the result branch out. It is outside the run folder, where
+the held pieces are. Before a step that starts a member there, its files are put back to the step's commit (`reset --hard`, `clean -f -d`, ignored
+files kept), so what a test left behind is not built into the change. That is why it must first prove to be this repository's worktree: a `.git`
+file of its own, no prefix, the same common directory. A missing folder under a home that is itself a git repository would otherwise reset that one.
+Git runs there without the `GIT_DIR` family of variables.
+
+- **No branch of the person's moves.** A test script ran `git checkout release` in the copy, and `reset --hard` then moved `release` and the commit
+  landed on it. HEAD is pointed at the commit with `update-ref --no-deref` before every `reset` and again right before the commit, and detached after
+  every step so that the branch is free to the person while the run waits. The result branch is created, never moved.
+- **A branch named `metaconcert` leaves no room for `metaconcert/<run>`**, so the name is chosen at the start, before anybody is paid.
+- **A copy is never deleted to be made again.** When the folder is not a worktree of the repository it is moved to `<copy>.aside-N`, and only after
+  git is known to reach the repository and the commit: with the repository unreachable every copy looked foreign, and one holding the only change
+  was deleted before `worktree add` failed.
+- **A cancel never kills git.** SIGKILL in the middle of `add` left `index.lock` behind and every `continue` failed; in the middle of `worktree add`
+  it left the entry locked in the person's repository. Git is left to end and the cancel is honoured after it (`DiagnosisGit`); what a crash or a
+  hook past its time limit still leaves is removed by the next process that holds the run's lock.
+- **`forget` looks at the copy and not at what the state says about it.** Once a builder has been started, files that are changed and committed nowhere
+  need `--discard-change`; a commit on no branch is put on one. Before a build, changed files are what a test left behind. The builder's change is
+  committed only when it is about to be attacked, with the repository's identity and hooks; a hook that refuses leaves it in the copy, and the run
+  attacks it uncommitted. After the attack the copy is put back to the commit, so that whatever is found there later is somebody's own.
 
 **The one exception to passing pieces whole** is the diagnostician's ranking, cut at `H<n>` lines and field labels: statement and Predicts go to
 the decision, Test and Outcome map to the member that runs the test, and Mechanism, Prior, Cost and the order to the person only. The person
 chooses by number, `1` being the first of the ranking. A test is not sent when it names a hypothesis, repeats one, or does not say which of `P`
-and `Q` kills: the program writes no test and rewrites none.
+and `Q` kills: the program writes no test and rewrites none. A code RANKING names and no entry carries is said at the choice, since an entry
+under a heading nobody recognises is inside the one before it.
 
-**A replacement test** is asked of the member that wrote the hypothesis, with the entry as `test-wanted` and nothing that says why. A member file
-that does not declare `test-wanted` gets the name added to what it receives and a paragraph appended to its system prompt
-(`DiagnosisSteps.ReplacementContract`): the only words a diagnosis member is given that its file does not hold.
+**Codes in what the person reads.** A member's `H2` becomes `hypothesis 1` only when that member has a hypothesis `H2`, and never inside a fenced
+block or longer backticks, nor where the words around it say something else (`H2 database`, `H2 console`, `an H2 heading`, `embedded H2`,
+`H2 2.1`). What cannot be told apart is replaced: a sentence that means the database and uses none of those words (`switch to H2`) reads wrong,
+and the pieces in the run folder keep the member's own.
+
+**A replacement test** is asked of the member that wrote the hypothesis, with the entry as `test-wanted` and nothing that says why, and only when its
+file takes `test-wanted`: the program adds no words to a member's prompt. A test counts as run only when BRANCH MATCHED begins with `P`, `Q` or
+`NONE`. `NOT-RUN`, and an answer nobody can read, are no result: the verdict is then `unresolved`.
+
+**Who may write what.** A repository's member could be handed the suspicion or could switch a check off. `raw-report` holds the suspicion, so
+it is received in intake only, and by a member that writes nothing but the brief and the quarantine. A piece this path knows is written in its own
+phase: a member that listed `quarantine` under `produces` was not compared with it (a producer is not checked for repeating what it cut out) and
+replaced it.
 
 **Held passages.** A message that repeats a passage of a held piece stops the step and asks. The leave given is for those words, of that piece, in
 that one (`HeldPassages.Hash`): the same words in another piece are asked about again. Nothing held is in `state.json`; the question's own text in
@@ -7845,6 +7875,6 @@ that one (`HeldPassages.Hash`): the same words in another piece are asked about 
 (`SealedStart.ClosedFiles`). Any other earlier diagnosis committed in the repository stays readable.
 
 **Who was right** is `DiagnosisVerdict`, from the person's two answers (the hunch, and which hypothesis says the same) and the tests of the last
-ranking. With no hunch the earlier diagnosis in the quarantine stands in its place. An inconclusive test is a test that ran; a `NOT-RUN` is not.
+ranking. With no hunch the earlier diagnosis in the quarantine stands in its place. An inconclusive test (`NONE`) is a test that ran; no result is not.
 The ledger's judgements that need a reader (load-bearing assumptions, specification against attack) are written as `not judged`.
 

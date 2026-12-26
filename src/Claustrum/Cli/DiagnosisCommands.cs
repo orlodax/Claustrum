@@ -114,7 +114,7 @@ internal static class DiagnosisCommands
     private static Command BuildForget()
     {
         Argument<string> run = RunArgument();
-        Option<bool> discard = new("--discard-change") { Description = "Delete the copy even when the change in it is on no branch." };
+        Option<bool> discard = new("--discard-change") { Description = "Delete the copy even when files changed in it are committed nowhere." };
         Command command = new("forget", "Delete a run's folder and its copy of the repository. The branch with its change stays.") { run, discard };
         command.SetAction(async parseResult =>
         {

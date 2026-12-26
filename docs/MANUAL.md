@@ -474,29 +474,39 @@ can come a day later or from another shell. The answers, by the question:
 |---|---|
 | start: the members, what is missing, what is not committed | `--go [--hunch <text>] [--estimate <text>]`, `--stop` |
 | which hypothesis to test | `--test <n\|none>`, with `--same-as <n\|none>` when you named a suspicion or the report held one; `--stop` |
-| the test cannot run, or ran and does not say | `--go` (without evidence), `--another-test`, `--choose-again`, `--stop` |
+| there is no result of the test, or it does not say | `--go` (without evidence), `--another-test`, `--choose-again`, `--stop` |
 | a message would repeat words of something kept from the members | `--go` (send it), `--stop` |
 | the last stop before files change | `--go [--answers <text> \| --answers-file <file>]`, `--stop` |
 | the builder found the map wrong | `--go` (draw it again and choose again), `--stop` |
 | the builder did not say whether the map held | `--go` (attack the change), `--map-again`, `--stop` |
 
-A test that rules the hypothesis out brings you back to the choice with the ones left. Each question has an id (`p1`, `p2`, …) and an answer names it:
-a second answer to it is refused. `show` prints the current question again, or the final report. `continue` goes on with a run that was interrupted,
-killed or stopped by a failed member; members that finished are not run again.
+A test that rules the hypothesis out brings you back to the choice with the ones left. A test counts as run only when the answer to it says which
+branch it matched (`P`, `Q` or `NONE`); anything else is no result, and with no test run the verdict is `unresolved`. `--another-test` is offered
+when the member that wrote the hypothesis takes `test-wanted` in its file, as the built-in one does: no words are added to a member's prompt.
+
+The run ends after the attack, with a report and exit 0: the design's last stop, `reconcile`, is that report, and nothing is asked there.
+
+Each question has an id (`p1`, `p2`, …) and an answer names it: a second answer to it is refused. `show` prints the current question again, or the
+final report. `continue` goes on with a run that was interrupted, killed or stopped by a failed member; members that finished are not run again,
+and one that a killed `claustrum` left running is stopped first. Where that cannot be done, `continue` says which process is alive and waits for you.
 
 - **What you say at the start is kept from every member**, the hunch and the estimate alike, as is whatever the report already claims as a cause.
   Words of them found in a message stop it and are shown to you. This catches copies, not paraphrases.
 - **Your checkout is not touched.** The members work in one git worktree, `~/.claustrum/checkouts/<run>/`, cut from the commit you were on;
-  what is not committed is listed at the start and they do not see it. The change is left on the branch `metaconcert/<run>`, committed with your
-  identity and hooks. The one file written in your checkout is `.metaconcert/ledger.md`, which gets an entry with the verdict on who was right.
-  Submodules are not filled in the worktree.
+  what is not committed is listed at the start and they do not see it. The change is left on the branch `metaconcert/<run>` (`metaconcert-<run>`
+  where a branch of yours leaves no room for that; the start names it), committed with your identity and hooks. No branch of yours is moved, even
+  when a test or a member checks one out in the worktree. The one file written in your checkout is `.metaconcert/ledger.md`, which gets an entry
+  with the verdict on who was right. Submodules are not filled in the worktree.
 - **Your repository's members** (`.claude/agents/mc-*.md`) join, and one with the name of a built-in member replaces it; the start names them. A
-  file that asks for something kept from members is not used. A part of the path with no member is reported as missing and nothing stands in.
+  file is not used when it asks for something kept from members, asks for the report itself (`raw-report`) outside intake, or writes a piece of
+  another phase (`quarantine` outside intake, `model-delta` outside build, and so on); the start says why. A part of the path with no member is
+  reported as missing and nothing stands in.
 - It needs `claude` and git, no cast and no role; only the user config counts, as for `reasoning`. Every member starts sealed; one with a shell
   (the historian, the one that runs the test, the builder, the attacker) can still read whatever you can, and runs its commands as you.
 - **What stays on disk** until `forget`: the run folder `~/.claustrum/metaconcert/<run>/` (the report, the answers, what each member wrote) and the
-  worktree. `forget` deletes both and never the branch; it refuses, without `--discard-change`, when git refused the commit and the change is in the
-  worktree only.
+  worktree. `forget` deletes both and never a branch. It first looks at the worktree itself: once a builder has run, files changed there and not
+  committed make it refuse without `--discard-change`, and so does a worktree it cannot read; a commit made there on no branch is put on one, with
+  or without the flag. Wherever a change is on no branch, the report says where it is. A worktree git cannot read is moved aside and never deleted.
 - Exit codes are §3's: 7 it waits for your answer, 0 it is over, 1, 3, 4 or 5 a member stopped it (`continue`), 2 a refused answer, 130 interrupted.
 
 ### `claustrum mcp [--cwd <dir>]`

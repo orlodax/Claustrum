@@ -23,6 +23,9 @@ internal sealed class DiagnosisCrew(DiagnosisContext context, MemberRunner runne
 
         (CrewAnswer Answer, MetaconcertException? Held)[] finished = await Task.WhenAll(waiting.Select(member => OneAsync(key, member, cancellationToken)));
         cancellationToken.ThrowIfCancellationRequested();
+        // A run may wait days for its next answer, and a branch a member checked out would be the person's to wait for.
+        if (waiting.Any(WorksInTheCopy))
+            await context.Tree.DetachAsync(cancellationToken);
 
         MetaconcertException[] held = [.. finished.Select(one => one.Held).OfType<MetaconcertException>()];
         if (held.Length > 0)
@@ -38,8 +41,10 @@ internal sealed class DiagnosisCrew(DiagnosisContext context, MemberRunner runne
         return answers;
     }
 
-    private bool WorksInTheCopy(MemberFile member) =>
-        member.Tools.Any(codeTools.Contains) && !member.Receives.Any(name => context.Folder.Pieces.FindFile(name) is not null);
+    private bool WorksInTheCopy(MemberFile member)
+    {
+        return member.Tools.Any(codeTools.Contains) && !member.Receives.Any(name => context.Folder.Pieces.FindFile(name) is not null);
+    }
 
     private async Task<(CrewAnswer, MetaconcertException?)> OneAsync(string key, MemberFile member, CancellationToken cancellationToken)
     {
@@ -48,17 +53,19 @@ internal sealed class DiagnosisCrew(DiagnosisContext context, MemberRunner runne
             progress($"{member.Name}: started");
             string? workingDirectory = WorksInTheCopy(member) ? context.Tree.Path : null;
             MemberAnswer answer = await runner.RunAsync(member, context.Roster.MayBeAbsent(), workingDirectory, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-
             if (!answer.Succeeded)
             {
-                string reason = answer.Error ?? answer.Receipt.Status.ToString();
+                // One that the signal stopped has not failed.
+                cancellationToken.ThrowIfCancellationRequested();
+                string reason = FailureReason.Of(answer, "it failed; its log is in the run folder");
                 progress($"{member.Name}: failed: {reason}");
                 return (new CrewAnswer(member, Result: null, $"{member.Name}: {reason}", answer.Receipt.Status), null);
             }
 
+            // Kept before the cancel is looked at: it finished, and it is paid for.
             MemberResult result = new(member.Name, answer.Text, answer.Pieces);
             context.Store.Save(key, result);
+            cancellationToken.ThrowIfCancellationRequested();
             string cost = answer.Receipt.CostUsd is { } usd ? $", ${usd.ToString("0.00", CultureInfo.InvariantCulture)}" : "";
             progress($"{member.Name}: done, {answer.Receipt.DurationSeconds.ToString("0", CultureInfo.InvariantCulture)} s{cost}");
             return (new CrewAnswer(member, result, Failure: null, answer.Receipt.Status), null);

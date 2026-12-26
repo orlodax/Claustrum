@@ -71,7 +71,7 @@ internal static class DiagnosisLedger
         Field("findings by severity", Severities(context.Folder.Pieces.Find("findings")));
         Block("model-delta", held.GetValueOrDefault("model-delta"));
         Field("tests run", Join(state.Tests.Select(test => $"\"{test.Statement}\": {test.Outcome.ToString().ToLowerInvariant()}"), "; "));
-        Field("result", state.Commit is { } commit ? $"branch {DiagnosisSteps.Branch(state.Run)} at {commit}" : "none");
+        Field("result", state.Commit is { } commit ? $"branch {state.Branch} at {commit}" : "none");
         Field("ended", state.Ended == DiagnosisState.Reconciled ? "after the attack" : state.Ended ?? "none");
         Field("defects found later", "none");
         return text.ToString();
@@ -88,25 +88,31 @@ internal static class DiagnosisLedger
         }
     }
 
-    private static string[] Defects(DiagnosisContext context, DiagnosisState state) =>
-    [
-        .. context.Roster.Missing().Select(missing => $"unstaffed: {missing}"),
-        .. state.Defects,
-        .. context.Store.Results()
-            .Where(result => Owes(context, result.Member) && Sections.Find(result.Text, "CONTRACT CONFLICTS") is null)
-            .Select(result => $"{result.Member} owed a CONTRACT CONFLICTS section and wrote none"),
-    ];
+    private static string[] Defects(DiagnosisContext context, DiagnosisState state)
+    {
+        return [
+            .. context.Roster.Missing().Select(missing => $"unstaffed: {missing}"),
+            .. state.Defects,
+            .. context.Store.Results()
+                .Where(result => Owes(context, result.Member) && Sections.Find(result.Text, "CONTRACT CONFLICTS") is null)
+                .Select(result => $"{result.Member} owed a CONTRACT CONFLICTS section and wrote none"),
+        ];
+    }
 
-    private static IEnumerable<string> Conflicts(DiagnosisContext context) =>
-        context.Store.Results()
+    private static IEnumerable<string> Conflicts(DiagnosisContext context)
+    {
+        return context.Store.Results()
             .Where(result => Owes(context, result.Member))
             .Select(result => (result.Member, Said: Sections.Find(result.Text, "CONTRACT CONFLICTS")))
             .Where(result => result.Said is not null)
             .Select(result => $"{result.Member}: {result.Said!.Trim()}")
             .Distinct(StringComparer.Ordinal);
+    }
 
-    private static bool Owes(DiagnosisContext context, string member) =>
-        context.Roster.Find(member)?.File.SystemPrompt.Contains("## CONTRACT PRECEDENCE", StringComparison.Ordinal) == true;
+    private static bool Owes(DiagnosisContext context, string member)
+    {
+        return context.Roster.Find(member)?.File.SystemPrompt.Contains("## CONTRACT PRECEDENCE", StringComparison.Ordinal) == true;
+    }
 
     // Counted from the rows of the findings table: the first cell is the severity.
     private static string Severities(string? findings)
@@ -126,8 +132,10 @@ internal static class DiagnosisLedger
             : string.Join(", ", severities.Where(rows.Contains).Select(severity => $"{severity} {rows.Count(row => row == severity)}"));
     }
 
-    private static string Join(IEnumerable<string> parts, string separator = ", ") =>
-        string.Join(separator, parts) is { Length: > 0 } joined ? joined : "none";
+    private static string Join(IEnumerable<string> parts, string separator = ", ")
+    {
+        return string.Join(separator, parts) is { Length: > 0 } joined ? joined : "none";
+    }
 
     private static string Minutes(double seconds) => (seconds / 60).ToString("0.0", CultureInfo.InvariantCulture);
 }

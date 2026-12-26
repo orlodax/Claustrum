@@ -37,8 +37,10 @@ internal static partial class QuarantineReader
         return said.TrimStart(' ', ':', '-', '–', '—', '.');
     }
 
-    private static bool Says(List<string> lines) =>
-        lines.Select(line => line.Trim(' ', '\t', '*', '_', '`', '-', '•', '(', ')')).FirstOrDefault(line => line.Length > 0) is { } first && !Nothing().IsMatch(first);
+    private static bool Says(List<string> lines)
+    {
+        return lines.Select(line => line.Trim(' ', '\t', '*', '_', '`', '-', '•', '(', ')')).FirstOrDefault(line => line.Length > 0) is { } first && !Nothing().IsMatch(first);
+    }
 
     [GeneratedRegex(@"^[ \t]*(?:#{1,6}[ \t]*|[-+*][ \t]+)?(?:\*\*|__)?[ \t]*(?<letter>[ABC])[.)][ \t]+(?<rest>.*)$")]
     private static partial Regex Label();
