@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
+using Claustrum.Core.IO;
 using Claustrum.Core.Jobs;
 using Claustrum.Core.Platform;
 
@@ -80,6 +82,42 @@ internal sealed class RunFolder
         lock (receiptsGate)
             File.AppendAllText(Receipts, line + "\n");
     }
+
+    /// <summary>
+    /// Records who was started, so that a later process can stop a member that outlived the claustrum that ran it. A record that cannot be
+    /// written costs that and nothing else.
+    /// </summary>
+    public void Started(MemberProcess process)
+    {
+        try
+        {
+            Directory.CreateDirectory(Running);
+            AtomicFile.WriteAllText(RunningPath(process.Job), JsonSerializer.Serialize(process, MetaconcertJsonContext.Default.MemberProcess));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    public void Ended(string job)
+    {
+        if (File.Exists(RunningPath(job)))
+            File.Delete(RunningPath(job));
+    }
+
+    /// <summary>The members recorded as started and not as ended.</summary>
+    public MemberProcess[] Processes()
+    {
+        return !Directory.Exists(Running)
+            ? []
+            : [.. Directory.EnumerateFiles(Running, "*.json")
+                .Select(path => JsonSerializer.Deserialize(File.ReadAllText(path), MetaconcertJsonContext.Default.MemberProcess))
+                .OfType<MemberProcess>()];
+    }
+
+    private string Running => System.IO.Path.Combine(Path, "running");
+
+    private string RunningPath(string job) => System.IO.Path.Combine(Running, $"{job}.json");
 
     // Where the numbering of job folders got to: a later process must not write into an earlier member's.
     private int LastMember()

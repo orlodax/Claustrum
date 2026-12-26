@@ -24,13 +24,36 @@ internal sealed record DiagnosisRoster(string Origin, DiagnosisMember[] Members,
 
     private static readonly string[] testOnly = ["pre-registered-test", "expected-outcomes"];
 
+    // The pieces this path knows, each written in its own phase and nowhere else: a second writer would replace it, and whoever
+    // writes a held one is not checked for repeating it.
+    private static readonly Dictionary<string, string> writtenIn = new(StringComparer.Ordinal)
+    {
+        ["symptom-brief"] = "intake",
+        ["quarantine"] = "intake",
+        ["system-map"] = "map",
+        ["task-signature"] = "map",
+        ["hypothesis-ranking"] = "hypothesise",
+        ["forecast"] = "hypothesise",
+        ["observation"] = "falsify",
+        ["acceptance-criteria"] = "specify",
+        ["diff"] = "build",
+        ["map-check"] = "build",
+        ["model-delta"] = "build",
+        ["findings"] = "attack",
+    };
+
+    // What may come of reading the report itself, which says what is suspected.
+    private static readonly string[] fromTheReport = ["symptom-brief", "quarantine"];
+
     public DiagnosisMember[] In(string phase) => [.. Members.Where(member => member.File.Phase == phase)];
 
     public DiagnosisMember? Find(string name) => Members.FirstOrDefault(member => member.Name == name);
 
     /// <summary>The names a member may receive and go without in this run.</summary>
-    public string[] MayBeAbsent() =>
-        ["referenced-files", "repo-history", "conventions", "map-check", "test-wanted", .. dispensable.Where(name => !Writes(name))];
+    public string[] MayBeAbsent()
+    {
+        return ["referenced-files", "repo-history", "conventions", "map-check", "test-wanted", .. dispensable.Where(name => !Writes(name))];
+    }
 
     /// <summary>The parts of the path nobody is there for. Each is reported as missing and none is stood in for.</summary>
     public string[] Missing()
@@ -131,6 +154,12 @@ internal sealed record DiagnosisRoster(string Origin, DiagnosisMember[] Members,
             return "it receives hypothesis-ranking, whose reasoning goes to no member";
         if (member.Produces.Intersect(provided, StringComparer.Ordinal).ToArray() is [_, ..] taken)
             return $"it produces {string.Join(", ", taken)}, which Claustrum writes itself";
+        if (member.Produces.Where(piece => writtenIn.TryGetValue(piece, out string? phase) && phase != member.Phase).ToArray() is [_, ..] elsewhere)
+            return $"it produces {string.Join(", ", elsewhere.Select(piece => $"{piece}, which is written in {writtenIn[piece]} only"))}";
+        if (member.Receives.Contains("raw-report") && member.Phase != "intake")
+            return "it receives raw-report, which holds what is suspected and is read in intake only";
+        if (member.Receives.Contains("raw-report") && member.Produces.Except(fromTheReport, StringComparer.Ordinal).Any())
+            return "it receives raw-report, so it may write the symptom brief and the quarantine and nothing a later member could read the suspicion in";
         return member.Phase == "falsify" && (member.Receives.Except(testOnly, StringComparer.Ordinal).Any() || !member.Produces.Contains("observation"))
             ? "a member that runs the test receives the test and its outcomes only, and writes an observation"
             : null;

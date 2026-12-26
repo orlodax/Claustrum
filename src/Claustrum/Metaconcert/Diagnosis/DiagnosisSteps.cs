@@ -9,46 +9,45 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
 {
     private const string Replacement = "replacement-test";
 
-    // Appended to the member that wrote a hypothesis when its file does not itself take `test-wanted`.
-    private const string ReplacementContract = """
-
-        ## A replacement test
-
-        You also receive `test-wanted`: one entry you wrote, whose test cannot be run as written. Write no new hypotheses and no ranking.
-        Answer with that entry's `- Test:` and `- Outcome map:` lines only, rewritten so that the command runs as written and only
-        observes. Every other requirement of yours on a test and its outcome map still holds.
-        """;
-
     private PieceStore Pieces => context.Folder.Pieces;
 
-    public async Task<DiagnosisState> NextAsync(DiagnosisState state, CancellationToken cancellationToken) => state.Step switch
+    public async Task<DiagnosisState> NextAsync(DiagnosisState state, CancellationToken cancellationToken)
     {
-        DiagnosisStep.Intake => await IntakeAsync(state, cancellationToken),
-        DiagnosisStep.Map => await MapAsync(state, cancellationToken),
-        DiagnosisStep.Hypothesise => await HypothesiseAsync(state, cancellationToken),
-        DiagnosisStep.Test => await TestAsync(state, cancellationToken),
-        DiagnosisStep.NewTest => await NewTestAsync(state, cancellationToken),
-        DiagnosisStep.Criteria => await CriteriaAsync(state, cancellationToken),
-        DiagnosisStep.Build => await BuildAsync(state, cancellationToken),
-        DiagnosisStep.Commit => await CommitAsync(state, cancellationToken),
-        DiagnosisStep.Attack => await AttackAsync(state, cancellationToken),
-        _ => state,
-    };
+        return state.Step switch
+        {
+            DiagnosisStep.Intake => await IntakeAsync(state, cancellationToken),
+            DiagnosisStep.Map => await MapAsync(state, cancellationToken),
+            DiagnosisStep.Hypothesise => await HypothesiseAsync(state, cancellationToken),
+            DiagnosisStep.Test => await TestAsync(state, cancellationToken),
+            DiagnosisStep.NewTest => await NewTestAsync(state, cancellationToken),
+            DiagnosisStep.Criteria => await CriteriaAsync(state, cancellationToken),
+            DiagnosisStep.Build => await BuildAsync(state, cancellationToken),
+            DiagnosisStep.Commit => await CommitAsync(state, cancellationToken),
+            DiagnosisStep.Attack => await AttackAsync(state, cancellationToken),
+            _ => state,
+        };
+    }
 
-    public static DiagnosisState Ask(DiagnosisState state, PauseKind kind) =>
-        state with { Pauses = state.Pauses + 1, Pause = new DiagnosisPause(state.Pauses + 1, kind) };
+    public static DiagnosisState Ask(DiagnosisState state, PauseKind kind)
+    {
+        return state with { Pauses = state.Pauses + 1, Pause = new DiagnosisPause(state.Pauses + 1, kind) };
+    }
 
     public static DiagnosisState End(DiagnosisState state, string reason) => state with { Step = DiagnosisStep.Ended, Ended = reason, Pause = null };
 
     public static Hypothesis Chosen(DiagnosisState state) => state.Hypotheses[(state.Chosen ?? 1) - 1];
 
     /// <summary>The claim and what follows from it, and nothing else of the entry: why it was thought of reaches no member.</summary>
-    public static string Decision(Hypothesis chosen) =>
-        chosen.Predicts.Length == 0 ? chosen.Statement : $"{chosen.Statement}\n\nPredicts: {chosen.Predicts}";
+    public static string Decision(Hypothesis chosen)
+    {
+        return chosen.Predicts.Length == 0 ? chosen.Statement : $"{chosen.Statement}\n\nPredicts: {chosen.Predicts}";
+    }
 
     /// <summary>What is being built: the whole map and the decision, each under a line naming where it comes from.</summary>
-    public static string Spec(string? map, string decision) =>
-        map is null ? $"## From decision\n\n{decision}" : $"## From system-map\n\n{map}\n\n## From decision\n\n{decision}";
+    public static string Spec(string? map, string decision)
+    {
+        return map is null ? $"## From decision\n\n{decision}" : $"## From system-map\n\n{map}\n\n## From decision\n\n{decision}";
+    }
 
     private async Task<DiagnosisState> IntakeAsync(DiagnosisState state, CancellationToken cancellationToken)
     {
@@ -81,10 +80,13 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
                 state.Round == 1 || member.Produces.Contains("hypothesis-ranking") || member.Receives.Contains("system-map")),
         ];
         string key = $"hypothesise-{state.Round}";
+        // Left behind by a replacement test that was interrupted, it would make its author write a test in place of hypotheses.
+        Pieces.Replace(["test-wanted"], []);
         CrewAnswer[] answers = await crew.RunAsync(key, members, state.Base, cancellationToken);
         state = Tolerate(state, answers, "hypothesis-ranking");
 
         List<Hypothesis> found = [];
+        List<string> unread = [];
         foreach (CrewAnswer answer in answers.Where(answer => answer.Member.Produces.Contains("hypothesis-ranking") && answer.Result is not null))
         {
             string ranking = answer.Result!.Pieces.GetValueOrDefault("hypothesis-ranking") ?? answer.Result.Text;
@@ -94,6 +96,13 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
                 context.Store.Discard(key, answer.Member.Name);
                 state = Defect(state, $"{answer.Member.Name} wrote no hypothesis that could be read");
             }
+            else if (HypothesisReader.Unlisted(ranking, read) is [_, ..] missing)
+            {
+                // Said, since an entry under a heading nobody recognised is inside the one before it.
+                string lost = $"{answer.Member.Name} ranks {string.Join(", ", missing)}, for which no entry could be read";
+                unread.Add(lost);
+                state = Defect(state, lost);
+            }
 
             found.AddRange(read);
         }
@@ -102,7 +111,8 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
             throw new StepFailedException(RunStatus.Failed, "no hypothesis could be read in any answer; `continue` asks again");
 
         Hypothesis[] numbered = [.. found.Select((hypothesis, at) => hypothesis with { Number = at + 1 })];
-        return Ask(state with { Hypotheses = numbered, RankedRound = state.Round, Matched = false, SameAs = null, Chosen = null, Step = DiagnosisStep.Test }, PauseKind.Choose);
+        state = state with { Hypotheses = numbered, Unread = [.. unread], RankedRound = state.Round, Matched = false, SameAs = null, Chosen = null };
+        return Ask(state with { Step = DiagnosisStep.Test }, PauseKind.Choose);
     }
 
     private async Task<DiagnosisState> TestAsync(DiagnosisState state, CancellationToken cancellationToken)
@@ -122,44 +132,43 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
 
         string observation = Pieces.Find("observation") ?? "";
         string[] said = [.. Sections.All(observation, "BRANCH MATCHED").Select(section => Sections.FirstWord(section).ToUpperInvariant()).Distinct(StringComparer.Ordinal)];
-        TestOutcome outcome = said switch
+        // A test counts as run only when its answer says which branch it matched: anything else is no result at all.
+        if (said is not (["P"] or ["Q"] or ["NONE"]))
         {
-            ["NOT-RUN"] => TestOutcome.Inconclusive,
-            ["P"] => OutcomeMap.PKills(chosen.Outcome) == true ? TestOutcome.Died : TestOutcome.Stood,
-            ["Q"] => OutcomeMap.PKills(chosen.Outcome) == true ? TestOutcome.Stood : TestOutcome.Died,
-            _ => TestOutcome.Inconclusive,
-        };
-        if (said is ["NOT-RUN"])
-            return Untestable(state, $"the member did not run it. {Reason(Sections.Find(observation, "BRANCH MATCHED"))}".TrimEnd());
-
-        state = state with { Tests = [.. state.Tests, new TestRun(state.RankedRound, chosen.Number, chosen.Statement, outcome)] };
-        progress($"the test: the hypothesis {outcome switch { TestOutcome.Died => "is ruled out", TestOutcome.Stood => "stands", _ => "is neither ruled out nor standing" }}");
-        switch (outcome)
-        {
-            case TestOutcome.Died:
-                return Ask(state with { Chosen = null }, PauseKind.Choose);
-            case TestOutcome.Stood:
-                return state with { Step = DiagnosisStep.Criteria };
-            case TestOutcome.Inconclusive:
-            default:
-                string why = said is ["NONE"] ? "its result matches neither of the two that were written down" : "what it matched could not be read in the answer";
-                return Ask(state with { Why = why }, PauseKind.Inconclusive);
+            return said is ["NOT-RUN"]
+                ? Untestable(state, $"the member did not run it. {Reason(Sections.Find(observation, "BRANCH MATCHED"))}".TrimEnd())
+                : Untestable(state, "the answer does not say which branch it matched: BRANCH MATCHED has to begin with P, Q, NONE or NOT-RUN", observation);
         }
+
+        bool pKills = OutcomeMap.PKills(chosen.Outcome) is true;
+        TestOutcome outcome = said is ["NONE"] ? TestOutcome.Inconclusive
+            : said is ["P"] == pKills ? TestOutcome.Died
+            : TestOutcome.Stood;
+        string statement = DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses);
+        state = state with { Tests = [.. state.Tests, new TestRun(state.RankedRound, chosen.Number, statement, outcome, observation)] };
+        progress($"the test: the hypothesis {outcome switch { TestOutcome.Died => "is ruled out", TestOutcome.Stood => "stands", _ => "is neither ruled out nor standing" }}");
+        return outcome switch
+        {
+            TestOutcome.Died => Ask(state with { Chosen = null }, PauseKind.Choose),
+            TestOutcome.Stood => state with { Step = DiagnosisStep.Criteria },
+            _ => Ask(state with { Why = "its result matches neither of the two that were written down", Seen = observation }, PauseKind.Inconclusive),
+        };
     }
 
     // What the member wrote under its verdict word.
     private static string Reason(string? section) => string.Join(' ', (section ?? "").Trim().Split('\n').Skip(1).Select(line => line.Trim()));
 
-    private static DiagnosisState Untestable(DiagnosisState state, string why) =>
-        Ask(Defect(state with { Why = why }, $"a test could not run: {why.Split('\n')[0]}"), PauseKind.TestFailed);
+    private static DiagnosisState Untestable(DiagnosisState state, string why, string? seen = null)
+    {
+        return Ask(Defect(state with { Why = why, Seen = seen }, $"a test gave no result: {why.Split('\n')[0]}"), PauseKind.TestFailed);
+    }
 
     // The member that wrote the hypothesis is asked for another test of it, and nothing it is sent says that anybody chose it.
     private async Task<DiagnosisState> NewTestAsync(DiagnosisState state, CancellationToken cancellationToken)
     {
         Hypothesis chosen = Chosen(state);
         MemberFile author = context.Roster.Find(chosen.Member)?.File ?? throw new StepFailedException(RunStatus.Failed, $"{chosen.Member} is not in this run");
-        if (!author.Receives.Contains("test-wanted"))
-            author = author with { Receives = [.. author.Receives, "test-wanted"], SystemPrompt = author.SystemPrompt + ReplacementContract };
+        // Its answer is a test and no ranking: taken whole, under a name of its own. Its prompt is its file's, with nothing added.
         author = author with { Produces = [Replacement], Sections = [] };
 
         Pieces.Keep("test-wanted", Entry(chosen));
@@ -225,13 +234,20 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if ((await context.Tree.DiffAsync(cancellationToken)).Trim().Length == 0)
             return End(Defect(state, "the builder changed nothing"), "the builder changed nothing");
 
-        string statement = Chosen(state).Statement;
-        (string? commit, string? failure) = await context.Tree.CommitAsync(
+        Hypothesis chosen = Chosen(state);
+        string statement = DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses);
+        (string? commit, string? failure, bool moved) = await context.Tree.CommitAsync(
             $"metaconcert {context.Folder.Id}: {(statement.Length <= 72 ? statement : $"{statement[..72]}...")}", cancellationToken);
+        if (moved)
+            state = Defect(state, "the copy's HEAD was not where the run left it: the change was committed on top of the commit the run started from");
         if (failure is not null)
             return Defect(state with { CommitFailure = failure, Step = DiagnosisStep.Attack }, "the repository refused the commit, so the change is on no branch");
+
         if (commit is not null)
-            await context.Tree.BranchAsync(Branch(context.Folder.Id), commit, cancellationToken);
+        {
+            (string branch, commit) = await context.Tree.BranchAsync(context.Folder.Id, commit, cancellationToken);
+            state = state with { Branch = branch };
+        }
 
         return state with { Commit = commit, CommitFailure = null, Step = DiagnosisStep.Attack };
     }
@@ -251,14 +267,24 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
             CrewAnswer[] answers = await crew.RunAsync(key, attackers, state.Commit, cancellationToken);
             state = Tolerate(state, answers, "findings");
             Require(key, answers, "findings");
+            // What the attack left in the copy goes, so that anything found there later is somebody's own.
+            if (state.Commit is not null)
+                await context.Tree.EnsureAsync(state.Commit, cancellationToken);
         }
 
         return End(state, DiagnosisState.Reconciled);
     }
 
     // A change that was never committed is in the copy alone: without the copy the builder has to run again.
-    private async Task<bool> ChangeLostAsync(DiagnosisState state, CancellationToken cancellationToken) =>
-        state.Commit is null && !await context.Tree.IsOursAsync(cancellationToken);
+    private async Task<bool> ChangeLostAsync(DiagnosisState state, CancellationToken cancellationToken)
+    {
+        if (state.Commit is not null || await context.Tree.IsOursAsync(cancellationToken))
+            return false;
+
+        // A repository that cannot be reached makes any copy look foreign: that loses nothing, and nothing may be replaced.
+        await context.Tree.RequireRepositoryAsync(cancellationToken);
+        return true;
+    }
 
     private DiagnosisState BuildAgain(DiagnosisState state)
     {
@@ -307,17 +333,22 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         throw new StepFailedException(RunStatus.Failed, $"{string.Join(", ", authors)} wrote no {piece}; `continue` asks again");
     }
 
-    public static DiagnosisState Defect(DiagnosisState state, string what) =>
-        state.Defects.Contains(what) ? state : state with { Defects = [.. state.Defects, what] };
-
-    private static string Entry(Hypothesis hypothesis) => string.Join('\n', new[]
+    public static DiagnosisState Defect(DiagnosisState state, string what)
     {
-        hypothesis.Statement,
-        Field("Mechanism", hypothesis.Mechanism),
-        Field("Predicts", hypothesis.Predicts),
-        Field("Test", hypothesis.Test),
-        Field("Outcome map", hypothesis.Outcome),
-    });
+        return state.Defects.Contains(what) ? state : state with { Defects = [.. state.Defects, what] };
+    }
+
+    private static string Entry(Hypothesis hypothesis)
+    {
+        return string.Join('\n', new[]
+        {
+            hypothesis.Statement,
+            Field("Mechanism", hypothesis.Mechanism),
+            Field("Predicts", hypothesis.Predicts),
+            Field("Test", hypothesis.Test),
+            Field("Outcome map", hypothesis.Outcome),
+        });
+    }
 
     // As the member lays it out: a value of several lines starts under its label.
     private static string Field(string label, string value) => value.Contains('\n') ? $"- {label}:\n{value}" : $"- {label}: {value}";

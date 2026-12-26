@@ -38,4 +38,7 @@ public sealed record RunOptions(
     string[]? ReadDirs = null,
     // #145: what the caller found before the job started (a read dir that is missing or a backend that cannot honour read_dirs,
     // a worktree hook that failed): Runner puts them first in the receipt's environment_issues.
-    EnvironmentIssue[]? PreRunIssues = null);
+    EnvironmentIssue[]? PreRunIssues = null,
+    // Told the pid and start time of each backend process, for a caller that may be killed before it and has to find it again
+    // (`metaconcert diagnosis`). Called on the run's thread, so it must not throw.
+    Action<int, DateTimeOffset>? OnProcessStarted = null);

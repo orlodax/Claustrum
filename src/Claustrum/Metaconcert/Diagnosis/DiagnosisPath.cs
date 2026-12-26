@@ -19,15 +19,23 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
         DiagnosisRoster roster = DiagnosisRoster.Load(platform, library, top);
 
         RunFolder folder = RunFolder.Create(platform);
-        string tree = DiagnosisWorktree.PathFor(platform, folder.Id, top);
-        if (SyncRoot.Repo(top).IsInside(SyncRoot.Resolve(tree)))
+        DiagnosisWorktree tree = new(platform, top, DiagnosisWorktree.PathFor(platform, folder.Id, top), commit);
+        string branch;
+        try
+        {
+            if (SyncRoot.Repo(top).IsInside(SyncRoot.Resolve(tree.Path)))
+                throw new MetaconcertException($"the members' copy would be inside {top}: point CLAUSTRUM_HOME outside the repository");
+            // Now, before anybody is paid: a change that could be put on no branch would end nowhere.
+            branch = await tree.FreeBranchAsync(folder.Id, cancellationToken);
+        }
+        catch
         {
             folder.Delete();
-            throw new MetaconcertException($"the members' copy would be inside {top}: point CLAUSTRUM_HOME outside the repository");
+            throw;
         }
 
         DiagnosisStore store = new(folder);
-        DiagnosisContext context = new(platform, folder, store, roster, new DiagnosisWorktree(platform, top, tree, commit));
+        DiagnosisContext context = new(platform, folder, store, roster, tree);
         using FileStream taken = store.TryLock() ?? throw Busy(folder.Id);
         if (report.Text is { } text)
             folder.Pieces.Keep("raw-report", text);
@@ -40,6 +48,7 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
             Run = folder.Id,
             Repository = top,
             Base = commit,
+            Branch = branch,
             Report = report.Path,
             Started = DateTimeOffset.UtcNow,
             TimeoutSeconds = request.TimeoutSeconds,
@@ -78,13 +87,13 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
             if (timeoutSeconds is { } seconds)
                 state = state with { TimeoutSeconds = seconds };
 
-            // An ended run has one thing left to try: an entry the ledger would not take.
-            if (state.Step == DiagnosisStep.Ended && state.LedgerWritten)
-                return new DiagnosisOutcome(store.Final(), Waiting: false, RunStatus.Success);
+            // An ended run has two things left to try: an entry the ledger would not take, and a report its process died before writing.
+            if (state.Step == DiagnosisStep.Ended && state.LedgerWritten && store.Final() is { } written)
+                return new DiagnosisOutcome(written, Waiting: false, RunStatus.Success);
 
             DiagnosisContext context = ContextOf(folder, store, state);
             if (state.Step == DiagnosisStep.Ended)
-                return Finish(context, state);
+                return await FinishAsync(context, state, cancellationToken);
             if (state.Pause is not { } pause)
                 return await DriveAsync(context, state, cancellationToken);
 
@@ -101,7 +110,11 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
         (_, DiagnosisStore store) = Open(run);
         DiagnosisState state = store.Load();
         if (state.Step == DiagnosisStep.Ended)
-            return new DiagnosisOutcome(store.Final(), Waiting: false, RunStatus.Success);
+        {
+            string over = store.Final() ?? $"Diagnosis {run} is over and its report was not written:\n  claustrum metaconcert continue {run}\n";
+            return new DiagnosisOutcome(over, Waiting: false, RunStatus.Success);
+        }
+
         if (state.Pause is { } pause)
         {
             string answered = store.Claimed(pause) is null ? "" : $"\nThis pause is answered and the run is not past it: `claustrum metaconcert continue {run}`.\n";
@@ -116,25 +129,63 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
     public async Task<string> ForgetAsync(string run, bool discardChange, CancellationToken cancellationToken)
     {
         (RunFolder folder, DiagnosisStore store) = Open(run);
+        string kept = "";
         using (FileStream taken = store.TryLock() ?? throw Busy(run))
         {
             // A folder without a state is a reasoning run that was kept: it has no copy.
             if (store.Exists)
             {
                 DiagnosisState state = store.Load();
-                // The builder's change is in the copy only: git refused it, or the run stopped before committing it.
-                if ((state.CommitFailure is not null || state.Step == DiagnosisStep.Commit) && !discardChange)
-                    throw new MetaconcertException($"the change of this run is on no branch and only in {TreeOf(state).Path}: commit it there, or add --discard-change");
+                DiagnosisWorktree tree = TreeOf(state);
+                // Before the copy is looked at: a member left running would still be writing into it.
+                OrphanedMembers.Stop(folder, progress);
+                await tree.UnstickAsync(run, cancellationToken);
+                kept = await KeepOrRefuseAsync(state, tree, discardChange, cancellationToken);
 
-                await TreeOf(state).RemoveAsync(cancellationToken);
-                string checkouts = Path.GetDirectoryName(TreeOf(state).Path)!;
+                await tree.RemoveAsync(cancellationToken);
+                string checkouts = Path.GetDirectoryName(tree.Path)!;
                 if (Directory.Exists(checkouts))
                     Directory.Delete(checkouts, recursive: true);
             }
         }
 
         folder.Delete();
-        return $"forgotten: {run}";
+        return $"forgotten: {run}{kept}";
+    }
+
+    // Nothing that is only in the copy goes without the person saying so, whatever the run thinks it left there. A commit made in it is
+    // put on a branch, which costs nothing; files are lost with --discard-change only.
+    private static async Task<string> KeepOrRefuseAsync(
+        DiagnosisState state, DiagnosisWorktree tree, bool discardChange, CancellationToken cancellationToken)
+    {
+        if (!discardChange && tree.SetAsideCopies() is [_, ..] aside)
+            throw new MetaconcertException($"an earlier copy that git could not read is in {string.Join(", ", aside)}: look, then add --discard-change");
+
+        LooseWork loose;
+        try
+        {
+            loose = await tree.LooseAsync(state.Commit, cancellationToken);
+        }
+        catch (MetaconcertException unread)
+        {
+            return discardChange || !state.Built
+                ? ""
+                : throw new MetaconcertException($"{unread.Message}, so a change in it cannot be ruled out: --discard-change deletes it");
+        }
+
+        // Before anything was built, files that differ are what a test left behind.
+        if (!discardChange && state.Built && loose.Files > 0)
+        {
+            string besides = state.Commit is null ? "" : $", besides the change on {state.Branch}";
+            throw new MetaconcertException(
+                $"the copy holds {loose}{besides}. It is in {tree.Path}: commit it there to keep it, or add --discard-change to lose it");
+        }
+
+        if (loose.Commit is not { } commit)
+            return "";
+
+        (string branch, _) = await tree.BranchAsync(state.Run, commit, cancellationToken);
+        return $"\nA commit made in the copy was on no branch: it is now on {branch}.";
     }
 
     private async Task<DiagnosisOutcome> ActAsync(DiagnosisContext context, DiagnosisState state, DiagnosisAnswer answer, CancellationToken cancellationToken)
@@ -153,6 +204,9 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
 
     private async Task<DiagnosisOutcome> DriveAsync(DiagnosisContext context, DiagnosisState state, CancellationToken cancellationToken)
     {
+        // First: a member that outlived an interrupted claustrum must not write beside the next one.
+        OrphanedMembers.Stop(context.Folder, progress);
+        await context.Tree.UnstickAsync(state.Run, cancellationToken);
         state = state with { Failure = null };
         string[] allowed = state.Allowed;
         MemberRunner members = new(runner, context.Folder, backendConfig, TimeSpan.FromSeconds(state.TimeoutSeconds))
@@ -164,8 +218,23 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
 
         while (state.Step != DiagnosisStep.Ended)
         {
+            // Saved before a builder starts: every way out of the step, a failure or a kill included, has to know the copy may hold a change.
+            if (state.Step == DiagnosisStep.Build && !state.Built)
+            {
+                state = state with { Built = true };
+                context.Store.Save(state);
+            }
+
             try
             {
+                // What was built on a map that proved wrong goes before the next one is drawn, as the question said it would.
+                if (state.Step == DiagnosisStep.Map && state.Built)
+                {
+                    await context.Tree.EnsureAsync(state.Base, cancellationToken);
+                    state = state with { Built = false };
+                    context.Store.Save(state);
+                }
+
                 state = await steps.NextAsync(state, cancellationToken);
             }
             catch (MetaconcertException held) when (held.Held.Length > 0)
@@ -183,7 +252,7 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
             context.Store.Save(state);
         }
 
-        return Finish(context, state);
+        return await FinishAsync(context, state, cancellationToken);
     }
 
     // The question is on disk before the state that says it is waiting, so no reader finds the one without the other.
@@ -198,19 +267,40 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
     {
         context.Store.Save(state with { Failure = failure.Message });
         RunStatus status = failure is StepFailedException step && step.Status != RunStatus.Success ? step.Status : RunStatus.Failed;
-        string text = $"Diagnosis {state.Run} could not go past the {state.Step} step: {failure.Message}\n"
+        string change = !state.Built || state.Commit is not null ? ""
+            : state.Step == DiagnosisStep.Build ? $"`continue` starts the builder again from the commit: what it changed so far, in {context.Tree.Path}, is dropped then.\n"
+            : $"The builder's change is in {context.Tree.Path}.\n";
+        string text = $"Diagnosis {state.Run} could not go past the {state.Step} step: {failure.Message}\n{change}"
             + $"What finished is kept. To try the rest again:\n  claustrum metaconcert continue {state.Run}\n";
         return new DiagnosisOutcome(text, Waiting: false, status);
     }
 
-    private static DiagnosisOutcome Finish(DiagnosisContext context, DiagnosisState state)
+    private static async Task<DiagnosisOutcome> FinishAsync(DiagnosisContext context, DiagnosisState state, CancellationToken cancellationToken)
     {
+        string? left = await LeftInCopyAsync(context, state, cancellationToken);
         string? refusal = state.LedgerWritten ? null : DiagnosisLedger.Append(context, state);
         state = state with { LedgerWritten = refusal is null };
-        string report = DiagnosisReport.Write(context, state, refusal);
+        string report = DiagnosisReport.Write(context, state, refusal, left);
         context.Store.WriteFinal(report);
         context.Store.Save(state);
         return new DiagnosisOutcome(report, Waiting: false, RunStatus.Success);
+    }
+
+    // What the report must not leave unsaid: a change that is in the copy and nowhere else.
+    private static async Task<string?> LeftInCopyAsync(DiagnosisContext context, DiagnosisState state, CancellationToken cancellationToken)
+    {
+        if (!state.Built)
+            return null;
+
+        try
+        {
+            LooseWork loose = await context.Tree.LooseAsync(state.Commit, cancellationToken);
+            return loose.Nothing ? null : loose.ToString();
+        }
+        catch (Exception ex) when (ex is MetaconcertException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            return $"what could not be looked at ({ex.Message})";
+        }
     }
 
     // One process at a time. The folder is deleted only after its lock is let go, which some systems require.
@@ -230,11 +320,15 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
         return (folder, new DiagnosisStore(folder));
     }
 
-    private DiagnosisContext ContextOf(RunFolder folder, DiagnosisStore store, DiagnosisState state) =>
-        new(platform, folder, store, store.Roster(), TreeOf(state));
+    private DiagnosisContext ContextOf(RunFolder folder, DiagnosisStore store, DiagnosisState state)
+    {
+        return new(platform, folder, store, store.Roster(), TreeOf(state));
+    }
 
-    private DiagnosisWorktree TreeOf(DiagnosisState state) =>
-        new(platform, state.Repository, DiagnosisWorktree.PathFor(platform, state.Run, state.Repository), state.Base);
+    private DiagnosisWorktree TreeOf(DiagnosisState state)
+    {
+        return new(platform, state.Repository, DiagnosisWorktree.PathFor(platform, state.Run, state.Repository), state.Base);
+    }
 
     // What no member may open: the report where it lies and as the copy holds it, which says what is suspected, and the ledger of earlier runs.
     private static string[] Closed(DiagnosisState state, DiagnosisWorktree tree)
@@ -252,10 +346,12 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
         return [.. closed.Distinct(StringComparer.Ordinal)];
     }
 
-    private static string Refused(DiagnosisState state, string pause) =>
-        state.Pause is { } waiting ? $"pause {pause} is not the one the run waits on, which is {waiting.Id}: it was answered already"
-        : state.Step == DiagnosisStep.Ended ? $"pause {pause} was answered already, and the run is over"
-        : $"pause {pause} was answered already: `claustrum metaconcert continue {state.Run}` goes on if nothing is running it";
+    private static string Refused(DiagnosisState state, string pause)
+    {
+        return state.Pause is { } waiting ? $"pause {pause} is not the one the run waits on, which is {waiting.Id}: it was answered already"
+            : state.Step == DiagnosisStep.Ended ? $"pause {pause} was answered already, and the run is over"
+            : $"pause {pause} was answered already: `claustrum metaconcert continue {state.Run}` goes on if nothing is running it";
+    }
 
     private static MetaconcertException Busy(string run) => new($"another claustrum is working on run {run}: wait for it to stop");
 }

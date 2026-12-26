@@ -11,13 +11,22 @@ internal static partial class HypothesisReader
     /// <summary>The entries in the order of RANKING, or as listed where it does not say. Not numbered: that is the run's to do.</summary>
     public static Hypothesis[] Read(string member, string ranking)
     {
-        Hypothesis[] listed = [.. Entries(ranking).Select(entry => Of(member, entry.Code, entry.Said, entry.Lines))
+        Hypothesis[] listed = [.. Entries(ranking).Select(entry => Of(member, entry.Code, entry.Remark, entry.Said, entry.Lines))
             .Where(hypothesis => hypothesis.Statement.Length > 0)];
         string[] order = Order(Sections.Find(ranking, "RANKING") ?? "");
         return [.. listed
             .Select((hypothesis, at) => (hypothesis, at, place: Array.IndexOf(order, hypothesis.Code)))
             .OrderBy(entry => entry.place < 0 ? order.Length + entry.at : entry.place)
             .Select(entry => entry.hypothesis)];
+    }
+
+    /// <summary>The codes RANKING names that no entry read carries: a hypothesis its author ranked and the person would never see.</summary>
+    public static string[] Unlisted(string ranking, Hypothesis[] read)
+    {
+        return [
+            .. Code().Matches(Sections.Find(ranking, "RANKING") ?? "").Select(match => match.Value).Distinct(StringComparer.Ordinal)
+                .Where(code => !read.Any(hypothesis => hypothesis.Code == code)),
+        ];
     }
 
     /// <summary>A test on its own, as asked for in place of one that could not run.</summary>
@@ -27,21 +36,23 @@ internal static partial class HypothesisReader
         return (fields.GetValueOrDefault("test") ?? "", fields.GetValueOrDefault("outcome map") ?? "");
     }
 
-    private static Hypothesis Of(string member, string code, string said, List<string> lines)
+    // A remark beside the code (`H3 (forced, weak):`) is no part of the claim: it is shown to the person with how likely it is.
+    private static Hypothesis Of(string member, string code, string remark, string said, List<string> lines)
     {
         (string before, Dictionary<string, string> fields) = Fields(lines);
         string statement = said.Length > 0 ? said : Unemphasised(before.Split('\n')[0]);
         return new Hypothesis(
-            0, code, member, statement, Field("mechanism"), Field("predicts"), Field("test"), Field("outcome map"), Field("cost"), Field("prior"));
+            0, code, member, statement, Field("mechanism"), Field("predicts"), Field("test"), Field("outcome map"), Field("cost"),
+            $"{Field("prior")} {remark}".Trim());
 
         string Field(string name) => fields.GetValueOrDefault(name) ?? "";
     }
 
-    private static List<(string Code, string Said, List<string> Lines)> Entries(string ranking)
+    private static List<(string Code, string Remark, string Said, List<string> Lines)> Entries(string ranking)
     {
         string[] lines = ranking.ReplaceLineEndings("\n").Split('\n');
         int start = Array.FindIndex(lines, line => ListHeading().IsMatch(line));
-        List<(string Code, string Said, List<string> Lines)> entries = [];
+        List<(string Code, string Remark, string Said, List<string> Lines)> entries = [];
         CodeFences fences = new();
         foreach (string line in lines.Skip(start + 1))
         {
@@ -55,7 +66,7 @@ internal static partial class HypothesisReader
                 // A second `H1:` is talk about the first.
                 if (entries.All(entry => entry.Code != code))
                 {
-                    entries.Add((code, Unemphasised(opened.Groups["rest"].Value), []));
+                    entries.Add((code, opened.Groups["remark"].Value, Unemphasised(opened.Groups["rest"].Value), []));
                     continue;
                 }
             }
@@ -118,7 +129,8 @@ internal static partial class HypothesisReader
     [GeneratedRegex(@"^ {0,3}(?:#{1,4}[ \t]*|\*\*)[ \t]*(?:RANKING|WHAT WOULD CHANGE|CONTRACT CONFLICTS)\b", RegexOptions.IgnoreCase)]
     private static partial Regex EndHeading();
 
-    [GeneratedRegex(@"^ {0,3}(?:(?:[-+*]|[0-9]{1,2}[.)])[ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*H(?<number>[0-9]{1,2})[ \t]*(?:\*\*|__)?[ \t]*(?:[:.)\-–—]|$)[ \t]*(?<rest>.*)$")]
+    [GeneratedRegex(@"^ {0,3}(?:(?:[-+*]|[0-9]{1,2}[.)])[ \t]+)?(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*H(?<number>[0-9]{1,2})[ \t]*(?:\*\*|__)?[ \t]*"
+        + @"(?<remark>\([^()\n]*\)|\[[^\[\]\n]*\])?[ \t]*(?:\*\*|__)?[ \t]*(?:[:.)\-–—]|$)[ \t]*(?<rest>.*)$")]
     private static partial Regex EntryLine();
 
     [GeneratedRegex(@"^[ \t]*(?:[-+*][ \t]+)?(?:\*\*|__)?[ \t]*(?<label>Mechanism|Predicts|Test|Outcome map|Cost|Prior)[ \t]*(?:\*\*|__)?[ \t]*:(?:\*\*|__)?[ \t]*(?<rest>.*)$", RegexOptions.IgnoreCase)]

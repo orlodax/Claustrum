@@ -7,7 +7,7 @@ namespace Claustrum.Metaconcert;
 // Nothing here is a member's summary of another: each piece is shown as its author wrote it.
 internal static class DiagnosisReport
 {
-    public static string Write(DiagnosisContext context, DiagnosisState state, string? ledgerRefusal)
+    public static string Write(DiagnosisContext context, DiagnosisState state, string? ledgerRefusal, string? left)
     {
         PieceStore pieces = context.Folder.Pieces;
         bool done = state.Ended == DiagnosisState.Reconciled;
@@ -24,9 +24,9 @@ internal static class DiagnosisReport
 
         Piece("What the change was to meet", pieces.Find("acceptance-criteria"));
         Piece("What the attack found", pieces.Find("findings"));
-        Piece("Criteria the builder says it did not meet", Saying(Unmet(context)));
+        Piece("Criteria the builder says it did not meet", Saying(Unmet(context, state.Round)));
         Piece("How the map differed from the code, by the builder, shown to no member", Saying(pieces.Held().GetValueOrDefault("model-delta")));
-        Change(text, context, state);
+        Change(text, context, state, left);
 
         text.Append($"\nWho was right: {DiagnosisVerdict.Of(state, pieces.Held().ContainsKey("hunch"))}\n");
         DiagnosisText.Listed(text, "\nNot as planned", [.. state.Defects.Select(defect => $"- {defect}")]);
@@ -52,25 +52,39 @@ internal static class DiagnosisReport
     // A section that says "none" is not shown as one that says something.
     private static string? Saying(string? section) => SectionSays.Something(section) ? section : null;
 
-    private static void Change(StringBuilder text, DiagnosisContext context, DiagnosisState state)
+    // Where the change is, and `left`: what is in the copy and on no branch.
+    private static void Change(StringBuilder text, DiagnosisContext context, DiagnosisState state, string? left)
     {
+        string copy = context.Tree.Path;
         if (state.Commit is { } commit)
         {
-            string branch = DiagnosisSteps.Branch(state.Run);
-            text.Append($"\nThe change is on the branch {branch}, at {commit[..Math.Min(12, commit.Length)]}:\n");
-            text.Append($"  git -C {state.Repository} diff {state.Base[..Math.Min(12, state.Base.Length)]}..{branch}\n");
+            text.Append($"\nThe change is on the branch {state.Branch}, at {commit[..Math.Min(12, commit.Length)]}:\n");
+            text.Append($"  git -C {state.Repository} diff {state.Base[..Math.Min(12, state.Base.Length)]}..{state.Branch}\n");
+            if (left is not null)
+                text.Append($"The copy in {copy} also holds {left}, which the branch does not.\n");
         }
         else if (state.CommitFailure is { } refused)
         {
             text.Append($"\nThe change is on no branch, since git refused the commit:\n{TextBlocks.Quoted(refused)}\n");
-            text.Append($"It is in {context.Tree.Path}: commit it there before `forget`, or add --discard-change to lose it.\n");
+            text.Append($"It is in {copy}. Commit it there, and `forget` puts that commit on a branch; `forget --discard-change` loses it.\n");
+        }
+        else if (left is not null)
+        {
+            text.Append($"\nThe builder's change is on no branch. The copy in {copy} holds {left}.\n");
+            text.Append("Commit it there, and `forget` puts that commit on a branch; `forget --discard-change` loses it.\n");
         }
         else
             text.Append("\nNo change was made.\n");
+
+        foreach (string aside in context.Tree.SetAsideCopies())
+            text.Append($"An earlier copy that git could not read is kept in {aside}\n");
     }
 
-    private static string? Unmet(DiagnosisContext context) =>
-        context.Roster.In("build") is [DiagnosisMember builder, ..] && context.Store.Results().LastOrDefault(result => result.Member == builder.Name) is { } built
+    // The last builder of the map the run ended on: an earlier map's builder was answering to other criteria.
+    private static string? Unmet(DiagnosisContext context, int round)
+    {
+        return context.Roster.In("build") is [DiagnosisMember builder, ..] && context.Store.Result($"build-{round}", builder.Name) is { } built
             ? Sections.Find(built.Text, "UNSATISFIED CRITERIA")
             : null;
+    }
 }

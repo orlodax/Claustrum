@@ -8,6 +8,7 @@ namespace Claustrum.Metaconcert;
 internal sealed partial class ReasoningPath
 {
     private const string Domain = "reasoning";
+    private const string NoReason = "it failed; --keep leaves its log";
 
     // What a run may lack: the person did not give it, or it belongs to a live run.
     private static readonly string[] mayBeAbsent = ["focus", "new-from", "previous-split", "leaked", "repo-path"];
@@ -51,7 +52,7 @@ internal sealed partial class ReasoningPath
 
         ReasoningSplit split = await SplitAsync(cancellationToken);
         if (!split.Answer.Succeeded)
-            return new ReasoningOutcome(split.Answer.Receipt.Status, $"{splitter.Name}: {ReasonOf(split.Answer)}", Map: null, [], split.Tries);
+            return new ReasoningOutcome(split.Answer.Receipt.Status, $"{splitter.Name}: {FailureReason.Of(split.Answer, NoReason)}", Map: null, [], split.Tries);
 
         string? problem = folder.Pieces.Find("problem");
         string? idea = folder.Pieces.Find("idea");
@@ -303,17 +304,9 @@ internal sealed partial class ReasoningPath
         progress($"{member.Name}: started");
         MemberAnswer answer = await runner.RunAsync(member, mayLack, workingDirectory, cancellationToken);
         string cost = answer.Receipt.CostUsd is { } usd ? $", ${usd:0.00}" : "";
-        progress($"{member.Name}: {(answer.Succeeded ? "done" : $"no answer ({ReasonOf(answer)})")}, {answer.Receipt.DurationSeconds:0} s{cost}");
+        progress($"{member.Name}: {(answer.Succeeded ? "done" : $"no answer ({FailureReason.Of(answer, NoReason)})")}, {answer.Receipt.DurationSeconds:0} s{cost}");
         return answer;
     }
-
-    // One line, and never the stream of a run that was cut off: it holds the text under examination, and this goes to a terminal or a log.
-    private static string ReasonOf(MemberAnswer answer) => answer.Receipt.Status switch
-    {
-        RunStatus.Cancelled => "cancelled",
-        RunStatus.Timeout => "timed out",
-        _ => answer.Error?.Trim().Split('\n')[0].Trim() is { Length: > 0 } line && line[0] != '{' ? line[..Math.Min(line.Length, 300)] : "it failed; --keep leaves its log",
-    };
 
     private bool IsCompared(MemberFile reader) => reader.Produces.Intersect(comparer.Receives).Any();
 

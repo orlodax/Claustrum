@@ -215,7 +215,9 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         ProcessOutcome outcome;
         try
         {
-            outcome = await processRunner.RunAsync(spec, runOptions.BackendConfig, job, runOptions.EnvPassthroughAll, notes.Tap(streamLine), request.Timeout, cancellationToken, driver);
+            outcome = await processRunner.RunAsync(
+                spec, runOptions.BackendConfig, job, runOptions.EnvPassthroughAll, notes.Tap(streamLine), request.Timeout, cancellationToken, driver,
+                runOptions.OnProcessStarted);
         }
         catch (BackendNotFoundException ex)
         {

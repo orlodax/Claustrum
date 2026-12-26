@@ -5,7 +5,8 @@
 - **`claustrum metaconcert diagnosis <file>` diagnoses a bug whose cause is unknown, and builds the fix.** Run it in the repository. It stops
   to ask you which hypothesis to test and, before any file changes, what the criteria leave open; `claustrum metaconcert answer`, `show`,
   `continue` and `forget` work on the run. Your checkout is not touched but for `.metaconcert/ledger.md`; the change lands on a branch,
-  `metaconcert/<run>`. The members of the repository under diagnosis (`.claude/agents/mc-*.md`) join it. Nothing to migrate.
+  `metaconcert/<run>` (`metaconcert-<run>` where a branch named `metaconcert` leaves no room for that). The members of the repository under
+  diagnosis (`.claude/agents/mc-*.md`) join it. Nothing to migrate.
 - **`claustrum metaconcert reasoning <file>` shows what a piece of reasoning did not consider and where it bends.** For an idea, a plan, a
   conversation or any text or PDF. [Metaconcert](https://github.com/orlodax/metaconcert)'s members run on `claude`, each seeing only its own
   part: one gets the problem and is not told an idea exists. It prints the path of a map to open in a browser and a report. `--repo <folder>` lets facts about code be checked there;

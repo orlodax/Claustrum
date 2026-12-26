@@ -38,7 +38,11 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         RunRequest request = new(
             Role: member.Name, Brief: message.Text, BriefFile: null, Cwd: cwd, Backend: Backend, Model: member.Model, Effort: null,
             Permission: null, BudgetUsd: null, Timeout: timeout, ResumeSession: null, AttachFiles: [], Env: [], Stream: false);
-        RunResult result = await runner.RunAsync(request, RoleOf(member, ClosedFiles), new RunOptions(DiffByteCapBytes: 0, BackendConfig: backendConfig), job, cancellationToken);
+        RunOptions options = new(
+            DiffByteCapBytes: 0, BackendConfig: backendConfig,
+            OnProcessStarted: (pid, started) => folder.Started(new MemberProcess(job.Id, member.Name, pid, started)));
+        RunResult result = await runner.RunAsync(request, RoleOf(member, ClosedFiles), options, job, cancellationToken);
+        folder.Ended(job.Id);
 
         RunStatus status = result.Status;
         string? error = result.Error;
