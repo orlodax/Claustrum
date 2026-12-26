@@ -45,7 +45,8 @@ public static partial class JobDirectory
         return Directory.Exists(directory) ? PathsIn(id, directory) : null;
     }
 
-    private static JobPaths PathsIn(string id, string directory) => new(
+    /// <summary>The paths of a job whose folder the caller made and owns, outside the store: nothing here creates, claims or prunes it.</summary>
+    public static JobPaths PathsIn(string id, string directory) => new(
         id,
         directory,
         Path.Combine(directory, "request.json"),

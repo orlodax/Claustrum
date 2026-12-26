@@ -24,6 +24,11 @@
     <ProjectReference Include="..\Claustrum.Roles\Claustrum.Roles.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- A pinned copy of github.com/orlodax/metaconcert's members; COMMIT says which. LogicalName keeps the names equal on both OSes. -->
+    <EmbeddedResource Include="..\..\metaconcert\members\*.md" LogicalName="metaconcert/members/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\metaconcert\COMMIT" LogicalName="metaconcert/COMMIT" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.CommandLine" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />

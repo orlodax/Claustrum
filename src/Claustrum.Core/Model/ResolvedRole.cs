@@ -21,4 +21,6 @@ public sealed record ResolvedRole(
     // #140: the MCP servers a `shell`-level claude run may call without a prompt: the role library's `tools` and roles.<role>.mcp_servers.
     string[]? McpServers = null,
     string? AgentName = null,
-    string RoleSource = "library");
+    string RoleSource = "library",
+    // Set: the run starts sealed, and Permission.Level no longer decides the tools (Deny still holds for Bash). Null for every ordinary role.
+    SealedStart? Sealed = null);
