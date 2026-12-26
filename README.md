@@ -160,8 +160,8 @@ not a state machine.
 text: readers that cannot see each other say what it did not consider and where its reasoning bends. It prints a report and the path of a map to
 open in a browser. It needs only `claude`, no cast and no role.
 
-`claustrum metaconcert diagnosis bug.md`, run in the repository, diagnoses a bug whose cause is unknown: members that see only the symptoms write
-hypotheses, you choose which to test, one builds the fix on a branch and another attacks it. It stops to ask you, and `metaconcert answer` goes on.
+Metaconcert's older path, `claustrum metaconcert diagnosis bug.md`, looks for the cause of a bug and fixes it on a branch, stopping to ask you. For
+most bugs a role on its own is quicker and cheaper; see the [manual](docs/MANUAL.md).
 
 ## Build
 

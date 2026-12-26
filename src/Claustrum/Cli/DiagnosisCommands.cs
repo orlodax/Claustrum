@@ -24,7 +24,7 @@ internal static class DiagnosisCommands
         Option<string?> members = new("--members") { Description = "Use the mc-*.md files of this folder in place of the ones built in." };
         Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member." };
 
-        Command command = new("diagnosis", "Find the cause of a bug and fix it, stopping for you at the decisions. Starts a run and asks the first question.")
+        Command command = new("diagnosis", "The older path: find the cause of a bug and fix it, stopping for you at the decisions. Starts a run and asks the first question.")
         {
             file, repo, members, timeout,
         };
