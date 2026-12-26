@@ -16,7 +16,7 @@ internal static class MetaconcertCommand
 
     public static Command Build()
     {
-        Command command = new("metaconcert", "Metaconcert's members run sealed, each seeing only what its file says: a report on a text, or the diagnosis of a bug.")
+        Command command = new("metaconcert", "What an idea, a plan or a text did not consider, and where its reasoning bends: found by readers that cannot see each other.")
         {
             BuildReasoning(),
         };

@@ -462,6 +462,9 @@ claustrum metaconcert continue <run> [--discard-change] [--timeout <sec>]
 claustrum metaconcert forget <run> [--discard-change]
 ```
 
+The older of Metaconcert's two paths, kept because it works; `reasoning` is what the command is for. On the one bug tried both ways, an easy one, a
+plain request did as well in twenty seconds instead of five minutes, for about an eighth of the cost. Harder bugs were not compared.
+
 Diagnoses a bug whose cause is unknown, from a report of it (text, Markdown or PDF), with the members of
 [Metaconcert](https://github.com/orlodax/metaconcert), and builds the fix. The order is fixed: the report is split into symptoms and what somebody
 already believes; the code is mapped; hypotheses are written by members that see the symptoms only; **you choose** one; its test is run by a member
