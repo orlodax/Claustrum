@@ -1,6 +1,6 @@
 # Upgrading Claustrum
 
-## 0.7.x → Unreleased
+## 0.7.x → 0.8.0
 
 - **`claustrum metaconcert reasoning <file>` shows what a piece of reasoning did not consider and where it bends.** For an idea, a plan, a
   conversation or any text or PDF. [Metaconcert](https://github.com/orlodax/metaconcert)'s members run on `claude`, each seeing only its own
