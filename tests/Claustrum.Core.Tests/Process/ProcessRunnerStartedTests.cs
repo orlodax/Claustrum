@@ -7,8 +7,12 @@ using Claustrum.Core.Process;
 namespace Claustrum.Core.Tests.Process;
 
 // A caller that may be killed before its child needs the pid and start time of every process it starts, to find them again.
-public sealed class ProcessRunnerStartedTests
+public sealed class ProcessRunnerStartedTests : IDisposable
 {
+    private readonly DirectoryInfo announced = Directory.CreateTempSubdirectory("claustrum-announced-");
+
+    public void Dispose() => announced.Delete(recursive: true);
+
     [Fact]
     public async Task TheCallerIsToldThePidAndStartTimeOfTheChildAsync()
     {
@@ -41,20 +45,28 @@ public sealed class ProcessRunnerStartedTests
         Assert.Equal(outcome.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries), told.Select(pid => pid.ToString(CultureInfo.InvariantCulture)));
     }
 
-    private static ProcessSpec Echo() => new("sh", ["-c", "echo $$"], Path.GetTempPath(), [], []);
+    // Prints its pid and lives until it was announced: a child that is already gone has no start time to tell, and macOS forgets it at once
+    // (CI 2026-12-26, where a bare `echo $$` lost that race).
+    private ProcessSpec Echo() => new("sh", ["-c", "echo $$; until [ -e \"$0/$$\" ]; do sleep 0.01; done", announced.FullName], Path.GetTempPath(), [], []);
 
-    private static async Task<ProcessOutcome> RunAsync(ProcessSpec spec, Action<int, DateTimeOffset> onStarted, IProcessLive? live)
+    private async Task<ProcessOutcome> RunAsync(ProcessSpec spec, Action<int, DateTimeOffset> onStarted, IProcessLive? live)
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("claustrum-started-");
         try
         {
             JobPaths job = JobDirectory.PathsIn("job", directory.FullName);
             return await new ProcessRunner(new RealPlatform()).RunAsync(
-                spec, backendConfig: null, job, envPassthroughAll: false, onStreamLine: null, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken, live, onStarted);
+                spec, backendConfig: null, job, envPassthroughAll: false, onStreamLine: null, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken, live, Announced);
         }
         finally
         {
             directory.Delete(recursive: true);
+        }
+
+        void Announced(int pid, DateTimeOffset started)
+        {
+            onStarted(pid, started);
+            File.WriteAllText(Path.Combine(announced.FullName, pid.ToString(CultureInfo.InvariantCulture)), "");
         }
     }
 
