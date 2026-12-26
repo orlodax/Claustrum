@@ -7799,7 +7799,8 @@ change to one is a change to both.
 **What is left behind.** The run folder is emptied when the run ends, by an error or a cancel too, but for `receipts.jsonl`; `--keep` leaves it all.
 Only a forced exit (a second Ctrl-C, a kill, a crash) leaves the text there: the hint for the second Ctrl-C says so and names the folder. The map
 goes to `~/.metaconcert/maps/` (mode 600, never over another) and a row to `~/.metaconcert/reasoning.md`, the skill's own ledger. The row names the
-map's file and not its title, since the ledger outlives a deleted map. A map or a row that cannot be written costs a warning and never the report. A failed member's message is shown as one line and never when it is its raw
+map's file and not its title, since the ledger outlives a deleted map; the page carries the same name, so that the text its button copies tells
+an agent in which row the person's marks go. The marks stay in the browser's own storage, by the findings' numbers and with none of their text. A map or a row that cannot be written costs a warning and never the report. A failed member's message is shown as one line and never when it is its raw
 stream, which holds the text examined.
 
 Limits: a text over 400,000 characters is refused, since a member would read a part of it and not say which; the pages of a PDF are not counted.

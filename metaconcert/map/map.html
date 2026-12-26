@@ -6,90 +6,89 @@
 <meta name="color-scheme" content="dark">
 <title>Metaconcert</title>
 <style>
-/* Claustrum's look: its terminal splash and the cover of newsletter 008. Green is the
-   reasoning itself; every other colour is a kind of finding. */
+/* Soft and dark. Sage is the reasoning itself; every other colour is a kind of finding, and each kind has its own shape too. */
 :root{
-  --bg:#05070a; --panel:#0b1118; --line:#153826; --line-hi:#1f6a3f;
-  --ink:#b9c8bd; --ink-hi:#e6f2e8; --quiet:#86a091; --g:#39ff88; --g-2:#21c55d; --g-dim:#0f3d24;
-  --absent:#ff6b6b; --agent:#5fd7ff; --touched:#b9a3ff; --bends:#ffb454; --facts:#ff8ad4; --other:#b9c8bd;
-  --mono:"JetBrains Mono","JetBrainsMono NF","JetBrainsMono Nerd Font",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --bg:#1a1d1f; --panel:#22272a; --line:#353c40; --line-hi:#4c555a;
+  --ink:#b7bfc2; --ink-hi:#e0e5e6; --quiet:#929ca0; --g:#98c5a8; --g-2:#6d957b; --g-dim:#2b3a32;
+  --absent:#dd998e; --agent:#90b9ce; --touched:#b3aad8; --bends:#d7b480; --facts:#d49fbc; --other:#b7bfc2;
+  --sans:"Inter Variable",Inter,"Adwaita Sans",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
 }
 *{box-sizing:border-box}
-html{background:var(--bg);color:var(--ink);font:15px/1.55 var(--mono);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
-body{margin:0 auto;max-width:1400px;padding:36px 24px 120px}
-::selection{background:var(--g);color:#031008}
-h1{font-size:clamp(1.35rem,2.7vw,2rem);line-height:1.25;font-weight:700;letter-spacing:-.01em;color:var(--g);text-shadow:0 0 10px rgba(57,255,136,.35);margin:0 0 14px}
-h1 .ps{color:var(--g-2);font-weight:400}
-h1 .cur{display:inline-block;width:.55em;height:1em;margin-left:.2em;background:var(--g);vertical-align:-.12em}
-.idea{max-width:74ch;color:var(--ink-hi);margin:0 0 36px}
-.gap{max-width:74ch;color:var(--quiet);margin:-22px 0 36px}
-button{font:inherit;color:inherit;background:none;border:0;border-radius:0;cursor:pointer}
-:focus-visible{outline:1px solid var(--g);outline-offset:3px}
+html{background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:1400px;padding:48px 28px 150px}
+::selection{background:var(--g-dim);color:var(--ink-hi)}
+h1{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.15;font-weight:640;letter-spacing:-.022em;color:var(--ink-hi);margin:0 0 14px;text-wrap:balance}
+.idea{max-width:68ch;margin:0 0 44px;font-size:1.06rem}
+.gap{max-width:68ch;color:var(--quiet);margin:-30px 0 44px}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:8px;cursor:pointer}
+:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 
-.legend{display:grid;grid-template-columns:1fr 330px 1fr;gap:0 72px;align-items:start;margin-bottom:34px;font-size:.93rem}
+.legend{display:grid;grid-template-columns:1fr 340px 1fr;gap:0 76px;align-items:start;margin-bottom:38px;font-size:.92rem}
 .legend>div:first-child{text-align:right}
 .legend>div:last-child{grid-column:3}
 .legend button{display:inline-flex;gap:10px;align-items:center;padding:3px 0;color:var(--quiet);text-align:left}
 .legend button:hover{color:var(--ink-hi)}
 .legend .set{display:flex;flex-direction:column;align-items:flex-start}
 .legend>div:first-child .set{align-items:flex-end}
-.legend button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
-.legend h2{font-size:1rem;line-height:1.4;font-weight:700;color:var(--ink-hi);margin:0 0 4px}
+.legend button[aria-pressed=false]{opacity:.5;text-decoration:line-through}
+.legend h2{font-size:1.06rem;line-height:1.4;font-weight:620;letter-spacing:-.008em;color:var(--ink-hi);margin:0 0 5px}
 .sign{flex:none;display:block;width:16px;height:16px;color:var(--c)}
 
 #field{position:relative}
 #wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #wires path{fill:none}
-.thread{stroke:var(--g);stroke-width:1.5;filter:drop-shadow(0 0 4px rgba(57,255,136,.55))}
+.thread{stroke:var(--g-2);stroke-width:2}
 .rail{stroke:var(--line-hi);stroke-width:1}
-.wire{stroke:var(--c);stroke-width:1;opacity:.6}
-.wire.on{opacity:1;stroke-width:1.5}
-.row{position:relative;display:grid;grid-template-columns:1fr 330px 1fr;gap:0 72px;align-items:center;margin-bottom:24px}
+.wire{stroke:var(--c);stroke-width:1.5;opacity:.7}
+.wire.on{opacity:1;stroke-width:2}
+.row{position:relative;display:grid;grid-template-columns:1fr 340px 1fr;gap:0 76px;align-items:center;margin-bottom:26px}
 .side{display:flex;flex-direction:column;gap:4px;min-width:0}
-.step{position:relative;background:var(--panel);border:1px solid var(--g-2);padding:13px 16px 14px}
+.step{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px 18px}
 .step.unanswered{border:1px dashed var(--line-hi)}
-.step h3{font-size:1rem;line-height:1.35;font-weight:700;color:var(--ink-hi);margin:0 0 5px;text-wrap:balance}
-.step p{margin:0;font-size:.87rem;line-height:1.5}
-.step .by{margin-top:9px;color:var(--agent);font-size:.8rem}
-.link{position:relative;width:max-content;margin:0 auto 24px;background:var(--bg);padding:0 8px;font-size:.87rem;color:var(--g-2)}
+.step h3{font-size:1.06rem;line-height:1.3;font-weight:620;letter-spacing:-.01em;color:var(--ink-hi);margin:0 0 6px;text-wrap:balance}
+.step p{margin:0;font-size:.92rem;line-height:1.5}
+.step .by{margin-top:9px;color:var(--agent);font-size:.84rem}
+.link{position:relative;width:max-content;margin:0 auto 26px;background:var(--bg);padding:1px 9px;font-size:.9rem;color:var(--g)}
 
-details{--c:var(--other);min-width:0;border:1px solid transparent;scroll-margin:24px}
-summary{display:flex;gap:10px;align-items:center;padding:5px 9px;list-style:none;cursor:pointer;line-height:1.35;font-size:.93rem}
+details{--c:var(--other);min-width:0;border:1px solid transparent;border-radius:12px;scroll-margin:24px}
+summary{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:12px;list-style:none;cursor:pointer;line-height:1.35;font-size:.96rem}
 summary::-webkit-details-marker{display:none}
 summary:hover{background:var(--panel);color:var(--ink-hi)}
 .left summary{flex-direction:row-reverse;text-align:right}
 .name{flex:1;min-width:0;text-wrap:balance}
-.first .name{font-weight:700;color:var(--ink-hi)}
-.tag{display:block;font-size:.8rem;font-weight:400;color:var(--c)}
-details[open]{background:var(--panel);border-color:var(--c)}
+.first .name{font-weight:620;color:var(--ink-hi)}
+.tag{display:block;font-size:.83rem;font-weight:400;color:var(--c)}
+details[open]{background:var(--panel);border-color:var(--line-hi)}
 details[open] summary{text-align:left;flex-direction:row;color:var(--ink-hi)}
-.open{padding:4px 15px 15px;overflow-wrap:anywhere;font-size:.87rem}
+.open{padding:4px 18px 18px;overflow-wrap:anywhere;font-size:.92rem}
 .open p{margin:0 0 10px}
-.open strong,.open .claim{font-weight:700;color:var(--ink-hi)}
-blockquote{margin:0 0 10px;padding-left:12px;border-left:1px solid var(--c)}
+.open strong,.open .claim{font-weight:620;color:var(--ink-hi)}
+blockquote{margin:0 0 10px;padding-left:13px;border-left:2px solid var(--c)}
 blockquote cite{display:block;font-style:normal;font-size:.92em;color:var(--quiet)}
 .open code{font-family:inherit;color:var(--bends)}
 a{color:var(--g);text-underline-offset:3px}
-.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.marks button{border:1px solid var(--line-hi);padding:3px 10px;color:var(--g)}
-.marks button:hover{background:var(--g-dim)}
-.marks button[aria-pressed=true]{background:var(--g);color:#031008;border-color:var(--g)}
+.marks{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.marks button{border:1px solid var(--line-hi);padding:5px 12px;color:var(--ink)}
+.marks button:hover{border-color:var(--g-2);color:var(--ink-hi)}
+.marks button[aria-pressed=true]{background:var(--g-dim);border-color:var(--g-2);color:var(--g)}
 .hide,.later{display:none!important}
-.more{align-self:flex-start;padding:5px 9px;font-size:.93rem;color:var(--g);--c:var(--line-hi)}
+.more{align-self:flex-start;padding:6px 10px;font-size:.92rem;color:var(--g);--c:var(--line-hi)}
 .left .more{align-self:flex-end}
 .more:hover span{text-decoration:underline;text-underline-offset:3px}
 .open .same{margin:18px 0 6px;color:var(--quiet)}
-.open details{margin-left:-9px}
+.open details{margin-left:-10px}
 .open details summary{flex-direction:row;text-align:left}
 
-.notes{max-width:80ch;margin:44px auto 0}
-.notes h2{font-size:1rem;line-height:1.4;font-weight:700;color:var(--ink-hi);margin:28px 0 6px}
-#bar{position:fixed;inset:auto 0 0;display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;align-items:center;padding:11px 24px;background:rgba(5,7,10,.94);border-top:1px solid var(--line-hi);font-size:.93rem}
-#bar button{background:var(--g);color:#031008;padding:5px 16px;font-weight:700}
-#copied{width:min(64ch,100%);background:var(--panel);color:var(--ink-hi);border:1px solid var(--line-hi);padding:8px;font:inherit}
+.notes{max-width:76ch;margin:48px auto 0}
+.notes h2{font-size:1.06rem;line-height:1.4;font-weight:620;color:var(--ink-hi);margin:28px 0 6px}
+#bar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);display:flex;gap:8px 20px;align-items:center;padding:12px 14px 12px 20px;background:var(--panel);border:1px solid var(--line-hi);border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.38);font-size:.92rem;color:var(--ink-hi)}
+#bar .why{color:var(--quiet);font-size:.88rem;line-height:1.4;max-width:52ch}
+#bar button{flex:none;background:var(--g);color:#17211b;padding:7px 16px;font-weight:620}
+#bar button:hover{background:#abd3b9}
+#copied{width:min(64ch,100%);background:var(--bg);color:var(--ink-hi);border:1px solid var(--line-hi);border-radius:8px;padding:9px;font:inherit}
 
 @media (max-width:1079px){
-  body{padding:24px 16px 120px}
+  body{padding:28px 16px 190px}
   .legend{display:flex;flex-direction:column;align-items:stretch;gap:14px}
   .legend>div:first-child{text-align:left}
   .legend>div:first-child .set{align-items:flex-start}
@@ -99,17 +98,17 @@ a{color:var(--g);text-underline-offset:3px}
   .side:empty{display:none}
   .side{gap:2px;padding-left:30px}
   .left summary{flex-direction:row;text-align:left}
+  .left .more{align-self:flex-start}
 }
+@media (max-width:699px){#bar{flex-wrap:wrap;width:calc(100% - 24px);max-width:none;bottom:12px;padding:12px 16px}}
 @media (prefers-reduced-motion:no-preference){
-  h1 .cur{animation:blink 1.05s steps(1) infinite}
   .draw{animation:draw 1.1s ease-out}
-  @keyframes blink{50%{opacity:0}}
   @keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
 }
 </style>
 </head>
 <body>
-<h1><span class="ps" aria-hidden="true">$ </span><span id="title"></span><span class="cur" aria-hidden="true"></span></h1>
+<h1 id="title"></h1>
 <p class="idea" id="idea"></p>
 <div class="legend" id="legend"></div>
 <main id="field"><svg id="wires" aria-hidden="true"></svg></main>
@@ -123,12 +122,16 @@ const T = {
     you:'Tu', Left:'Che cosa resta', Searched:'Parole cercate', same:'Lo stesso punto, da altri lettori che non vedevano questo.', from:n=>`da ${n} lettori`, more:n=>`altri ${n}`,
     sameNote:'Sono modelli simili, quindi conta poco e non è una prova.',
     marks:['Non l\'avevo visto','Lo sapevo già','Fuori tema'], changed:'Mi ha fatto cambiare qualcosa', count:n=>n===1?'1 rilievo segnato':n+' rilievi segnati',
-    copy:`Copia per ${D.agent}`, copied:'Copiato: incollalo nella chat', byHand:'Copia questo testo e incollalo nella chat:', head:'I miei segni sulla mappa'},
+    copy:`Copia per ${D.agent}`, copied:'Copiato: ora incolla in chat', byHand:'Copia questo testo e incollalo nella chat:', head:'I miei segni sulla mappa di Metaconcert',
+    why:`Copia i segni e incollali nella chat: ${D.agent} riparte da lì${D.map ? ' e annota nel tuo registro quanto ti è servita la mappa' : ''}.`, lost:'Qui i segni non si conservano: copiali prima di chiudere la pagina.',
+    row:'Scrivi questi numeri nel registro ~/.metaconcert/reasoning.md, nella riga della mappa', go:'Riparti dai punti che non avevo visto o che mi hanno fatto cambiare qualcosa.'},
   en: {start:'Start here', open:`${D.agent}'s proposal, which you did not answer`, taken:`${D.agent}'s proposal, which you took up`,
     you:'You', Left:'What is left', Searched:'Words searched', same:'The same point, from other readers who could not see this one.', from:n=>`from ${n} readers`, more:n=>`${n} more`,
     sameNote:'They are similar models, so it counts for a little and proves nothing.',
     marks:['I had not seen it','I knew it','Beside the point'], changed:'It changed something', count:n=>n===1?'1 finding marked':n+' findings marked',
-    copy:`Copy for ${D.agent}`, copied:'Copied: paste it in the chat', byHand:'Copy this text and paste it in the chat:', head:'My marks on the map'},
+    copy:`Copy for ${D.agent}`, copied:'Copied: now paste in the chat', byHand:'Copy this text and paste it in the chat:', head:'My marks on the Metaconcert map',
+    why:`Copy your marks and paste them in the chat: ${D.agent} picks up from there${D.map ? ', and notes in your register how much the map was worth to you' : ''}.`, lost:'Marks are not kept here: copy them before you close the page.',
+    row:'Write these numbers in the register ~/.metaconcert/reasoning.md, in the row of the map', go:'Go on from the points I had not seen, or that changed something.'},
 }[D.lang];
 Object.assign(T, D.titles);
 document.documentElement.lang = D.lang;
@@ -174,7 +177,10 @@ function body(box, text) {
   }
 }
 
-const marks = {}, all = Object.keys(D.items);
+// Marks outlive the page in this browser: the numbers of the findings and nothing of their text.
+const KEY = `metaconcert:${D.map || D.title}`, all = Object.keys(D.items);
+const marks = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(KEY)) || {}).filter(([id]) => all.includes(id))); } catch { return {}; } })();
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); return true; } catch { return false; } };
 const also = {}; // the finding shown -> the ones that make the same point on the same side of the map, folded into it
 const rank = id => [D.first.includes(id) ? 0 : 1, -(also[id]?.length || 0), [...LEFT, ...RIGHT].indexOf(D.items[id].group), all.indexOf(id)];
 const byRank = (a, b) => { const x = rank(a), y = rank(b), i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : x[i] - y[i]; };
@@ -196,27 +202,31 @@ function finding(id) {
   const o = $('div', 'open'); o.append(inline($('p', 'claim'), f.claim));
   body(o, f.text); body(o, f.proof);
   const row = $('div', 'marks');
+  const paint = () => [...row.children].forEach((c, k) => c.setAttribute('aria-pressed', String(k < 3 ? marks[id]?.what === k : !!marks[id]?.changed)));
   [...T.marks, T.changed].forEach((label, i) => {
-    const b = $('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    const b = $('button', '', label); b.type = 'button';
     b.onclick = () => {
       const m = marks[id] ||= {};
       if (i < 3) m.what = m.what === i ? undefined : i; else m.changed = !m.changed;
-      [...row.children].forEach((c, k) => c.setAttribute('aria-pressed', String(k < 3 ? m.what === k : !!m.changed)));
-      bar();
+      paint(); bar();
     };
     row.append(b);
   });
+  paint();
   o.append(row);
   if (more.length) { o.append($('p', 'same', `${T.same} ${T.sameNote}`)); more.forEach(k => o.append(finding(k))); }
   d.append(o); return d;
 }
 function bar() {
-  const box = document.getElementById('bar'), used = Object.entries(marks).filter(([, m]) => m.what != null || m.changed);
+  const kept = keep(), box = document.getElementById('bar'), used = Object.entries(marks).filter(([, m]) => m.what != null || m.changed);
   box.classList.toggle('hide', !used.length); box.replaceChildren($('span', '', T.count(used.length)));
-  const b = $('button', '', T.copy); box.append(b);
-  const list = test => used.filter(([, m]) => test(m)).map(([id]) => `«${D.items[id].name}»`).join(', ');
-  const text = [`${T.head} (${D.title}):`, ...[...T.marks.map((l, i) => [l, m => m.what === i]), [T.changed, m => m.changed]]
-    .map(([l, t]) => [l, list(t)]).filter(([, v]) => v).map(([l, v]) => `- ${l}: ${v}`)].join('\n');
+  const b = $('button', '', T.copy); b.type = 'button'; box.append($('span', 'why', kept ? T.why : `${T.why} ${T.lost}`), b);
+  const those = test => used.filter(([, m]) => test(m)).map(([id]) => `«${D.items[id].name}»`);
+  const lists = [...T.marks.map((l, i) => [l, those(m => m.what === i)]), [T.changed, those(m => m.changed)]];
+  const [unseen, known, beside, changed] = lists.map(([, v]) => v.length), both = those(m => m.changed && m.what === 0).length;
+  const text = [`${T.head} «${D.title}»:`, ...lists.filter(([, v]) => v.length).map(([l, v]) => `- ${l} (${v.length}): ${v.join(', ')}`),
+    // The columns are named as in the register, which is in English in every language.
+    ...(D.map ? [`${T.row} ${D.map}: not seen ${unseen}, known ${known}, beside ${beside}, changed something ${changed}${changed ? ` (${both} not seen)` : ''}.`] : []), ...(unseen + changed ? [T.go] : [])].join('\n');
   b.onclick = async () => {
     try { await navigator.clipboard.writeText(text); b.textContent = T.copied; }
     catch { const a = $('textarea'); a.id = 'copied'; a.readOnly = true; a.rows = 5; a.value = text; box.replaceChildren($('span', '', T.byHand), a); a.select(); }
@@ -224,16 +234,7 @@ function bar() {
 }
 
 document.title = D.title;
-(function decode(el, text) { // the splash of Claustrum: noise that settles from left to right
-  el.textContent = text; el.parentNode.setAttribute('aria-label', text);
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  const pool = '░▒▓█╬╦╩╠╣═║01', frames = 26;
-  (function step(f) {
-    const settled = f * (text.length + 6) / frames - 3;
-    el.textContent = [...text].map((c, i) => c === ' ' || i < settled ? c : pool[Math.random() * pool.length | 0]).join('');
-    if (f < frames) setTimeout(step, 32, f + 1);
-  })(0);
-})(document.getElementById('title'), D.title);
+document.getElementById('title').textContent = D.title;
 document.getElementById('idea').textContent = D.idea;
 if (D.notes.length) document.getElementById('idea').after($('p', 'gap', D.notes.join(' ')));
 const field = document.getElementById('field'), FEW = 6;
@@ -289,20 +290,22 @@ function wire() {
   out += `<path class="thread${fresh ? ' draw' : ''}" pathLength="1" d="${d}"/>`; fresh = false;
   rows.forEach(({S, L, R}, i) => {
     const b = boxes[i], shown = side => [...side.children].filter(f => !f.classList.contains('hide') && !f.classList.contains('later'));
-    const tree = (list, x, from, tip) => { // one rail beside the step, one branch per finding
-      if (!list.length) return;
-      const ys = list.map(f => px(at(f.firstChild).y));
-      out += `<path class="rail" d="${from(ys)}M${x} ${Math.min(...ys, narrow ? Infinity : px(b.y))} V${Math.max(...ys, narrow ? -Infinity : px(b.y))}"/>`;
-      list.forEach((f, k) => { out += `<path class="wire${f.open ? ' on' : ''}" style="--c:${getComputedStyle(f).getPropertyValue('--c')}" d="M${x} ${ys[k]} H${tip(at(f))}"/>`; });
+    const tree = (list, x, from, tip, dir) => { // from the step, one line per finding: they share a rail and turn off it in a curve
+      list.forEach(f => {
+        const y = px(at(f.firstChild).y), y0 = narrow ? b.b : px(b.y), r = Math.min(12, Math.abs(y - y0)), on = f.open ? ' on' : '';
+        out += `<path class="rail" d="${from}V${y - Math.sign(y - y0) * r} Q${x} ${y} ${x + dir * r} ${y}"/>`;
+        out += `<path class="wire${on}" style="--c:${getComputedStyle(f).getPropertyValue('--c')}" d="M${x + dir * r} ${y} H${tip(at(f))}"/>`;
+      });
     };
-    if (narrow) { const x = px(b.l + 14); tree([...shown(L), ...shown(R)], x, ys => `M${x} ${b.b} V${ys[0]}`, h => h.l + 2); return; }
-    tree(shown(L), px(b.l - 30), () => `M${b.l} ${px(b.y)} H${px(b.l - 30)}`, h => h.r);
-    tree(shown(R), px(b.r + 30), () => `M${b.r} ${px(b.y)} H${px(b.r + 30)}`, h => h.l);
+    if (narrow) { const x = px(b.l + 14); tree([...shown(L), ...shown(R)], x, `M${x} ${b.b} `, h => h.l + 2, 1); return; }
+    tree(shown(L), px(b.l - 32), `M${b.l} ${px(b.y)} H${px(b.l - 32)} `, h => h.r, -1);
+    tree(shown(R), px(b.r + 32), `M${b.r} ${px(b.y)} H${px(b.r + 32)} `, h => h.l, 1);
   });
   svg.innerHTML = out;
 }
 new ResizeObserver(wire).observe(field); addEventListener('resize', wire);
 document.addEventListener('toggle', wire, true); wire();
+if (Object.keys(marks).length) bar();
 </script>
 </body>
 </html>

@@ -10,10 +10,10 @@ internal static partial class MapPage
 {
     private const string DataMark = "__DATA__";
 
-    public static string Write(ReasoningMap map)
+    public static string Write(ReasoningMap map, string name)
     {
         MapPageData data = new(
-            map.Plan.Title, map.Plan.Idea, map.Plan.Steps, map.Plan.Same,
+            name, map.Plan.Title, map.Plan.Idea, map.Plan.Steps, map.Plan.Same,
             Items: map.Findings.All.ToDictionary(
                 item => item.Id,
                 item => new MapPageItem(
@@ -27,15 +27,18 @@ internal static partial class MapPage
         return MemberLibrary.ReadShipped("map/map.html").Replace(DataMark, JsonSerializer.Serialize(data, MetaconcertJsonContext.Default.MapPageData), StringComparison.Ordinal);
     }
 
-    /// <summary>Saves it in <c>~/.metaconcert/maps/</c>, where Metaconcert's own maps are, readable by its owner only, and never over another one.</summary>
-    public static string Save(IPlatform platform, string page, DateTime now)
+    /// <summary>Saves it in <c>~/.metaconcert/maps/</c>, where Metaconcert's own maps are, readable by its owner only, and never over another one.
+    /// <paramref name="page"/> gets the name the map is saved under, without its extension.</summary>
+    public static string Save(IPlatform platform, Func<string, string> page, DateTime now)
     {
         string folder = Path.Combine(platform.HomeDirectory, ".metaconcert", "maps");
         RunFolder.CreateOwnerOnly(folder);
-        string name = now.ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture);
+        string minute = now.ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture);
         for (int next = 1; ; next++)
         {
-            string path = Path.Combine(folder, next == 1 ? $"{name}.html" : $"{name}-{next}.html");
+            string name = next == 1 ? minute : $"{minute}-{next}";
+            string path = Path.Combine(folder, $"{name}.html");
+            string content = page(name);
             FileStreamOptions options = new() { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows())
                 options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
@@ -51,7 +54,7 @@ internal static partial class MapPage
                 continue;
             }
 
-            Fill(writer, page, path);
+            Fill(writer, content, path);
             return path;
         }
     }
