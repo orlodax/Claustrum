@@ -528,7 +528,7 @@ outright, what a test had written is not told from the rest, and is asked about 
   committed make it refuse without `--discard-change`, and so does a worktree it cannot read; a commit made there on no branch is put on one, with
   or without the flag. Wherever a change is on no branch, the report says where it is. A worktree git cannot read is moved aside and never deleted.
   **Files git ignores** are on no branch and do not make `forget` refuse, or build output would every time: the report names them, and `forget`
-  deletes them.
+  deletes them. What a member with a shell writes elsewhere is not known to the run and stays: the attacker's copies of the code in `/tmp`, for one.
 - Exit codes are §3's: 7 it waits for your answer, 0 it is over, 1, 3, 4 or 5 a member stopped it (`continue`), 2 a refused answer, 130 interrupted.
 
 ### `claustrum mcp [--cwd <dir>]`
