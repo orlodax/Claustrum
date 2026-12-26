@@ -124,6 +124,9 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         if (!backends.TryGet(role.Backend, out IBackend? backend))
             return await FinishAsync(job, reservation, MissingBackendResult(job, role, $"backend '{role.Backend}' is not registered"), ran: false, options);
 
+        if (SealRefusal(backend, request, role, options) is { } sealRefusal)
+            return await FinishAsync(job, reservation, NoProcessResult(job, role, RunStatus.Failed, sealRefusal), ran: false, options);
+
         // Record the resolved backend and model for `jobs follow` (issue #123).
         RecordBackend(job, backend, role);
 
@@ -284,6 +287,12 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             ExtractedReport extracted = ReportExtractor.Extract(parsed.FinalMessage);
             DetectedIssues detected = DetectIssues(backend, outcome.Stdout, role.Permission, extracted.Report, request.Cwd, options.ReadDirs);
             RunStatus status = DetermineStatus(outcome, parsed);
+
+            // Asked of the harness, not assumed from the flags: what a sealed run answered is no use if it was handed something else as well.
+            string? sealBreach = status == RunStatus.Success && role.Sealed is { } seal ? backend.SealBreach(outcome.Stdout, seal) : null;
+            if (sealBreach is not null)
+                status = RunStatus.Failed;
+
             AskedForInput asked = ReadAsked(status, extracted.Report, role.Blind);
             status = asked.Status;
             BranchReceipt branch = worktree is null
@@ -315,7 +324,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
                 ExitCode: outcome.ExitCode,
                 LogPath: job.StdoutLog,
                 DurationSeconds: outcome.Duration.TotalSeconds,
-                Error: status is RunStatus.Success or RunStatus.NeedsInput ? null : outcome.Failure ?? parsed.FinalMessage,
+                Error: status is RunStatus.Success or RunStatus.NeedsInput ? null : sealBreach ?? outcome.Failure ?? parsed.FinalMessage,
                 Raw: parsed.Raw,
                 Report: extracted.Report,
                 ReportStatus: extracted.Status,
@@ -409,6 +418,27 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             return platform.ReadAllText(request.BriefFile);
 
         throw new ArgumentException("RunRequest must set either Brief or BriefFile", nameof(request));
+    }
+
+    // Why a sealed role cannot start, or null: a backend that cannot seal, or a setting that would hand the run something beside its brief.
+    private static string? SealRefusal(IBackend backend, RunRequest request, ResolvedRole role, RunOptions options)
+    {
+        if (role.Sealed is null)
+            return null;
+        if (!backend.CanSeal)
+            return $"backend '{backend.Name}' cannot start a sealed role: what else it hands a run was never measured";
+
+        List<string> openings = [];
+        if (role.AgentName is not null)
+            openings.Add("an installed agent");
+        if (role.UserMcp)
+            openings.Add("the user's MCP servers");
+        if (options.ReadDirs is { Length: > 0 })
+            openings.Add("read dirs");
+        if (request.ResumeSession is { Length: > 0 })
+            openings.Add("an earlier session");
+
+        return openings.Count == 0 ? null : $"a sealed role cannot be given {string.Join(" or ", openings)}";
     }
 
     // Harness-neutral (docs/PLAN.md A2): every backend gets attachments the same way, appended to

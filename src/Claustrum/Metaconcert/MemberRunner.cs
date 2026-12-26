@@ -1,0 +1,81 @@
+using System.Text.Json;
+using Claustrum.Core;
+using Claustrum.Core.Config;
+using Claustrum.Core.Jobs;
+using Claustrum.Core.Model;
+
+namespace Claustrum.Metaconcert;
+
+// Runs one member: composes its message, starts it sealed, cuts its answer and files the pieces. Everything a member is given goes through
+// here, and here is where a held passage stops it.
+internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfig? backendConfig = null, TimeSpan? timeout = null)
+{
+    // The one backend whose start is sealed and measured; Runner refuses any other for a sealed role.
+    private const string Backend = "claude";
+
+    private readonly Lock receiptsGate = new();
+
+    // workingDirectory is the code a member reads or changes; null puts it in a room with only the files its message names.
+    public async Task<MemberAnswer> RunAsync(MemberFile member, string[] mayBeAbsent, string? workingDirectory, CancellationToken cancellationToken)
+    {
+        (JobPaths job, string room) = folder.Next(member.Name);
+        string cwd = workingDirectory ?? room;
+        ComposedMessage message = MessageComposer.Compose(member, folder.Pieces, room, mayBeAbsent);
+
+        string[] leaked = [.. message.Copies.Where(copy => HeldPieces.Contains(copy.Withheld)).Select(copy => $"{copy.Withheld} in {copy.SentIn}")];
+        if (leaked.Length > 0)
+            throw new MetaconcertException($"{member.Name} was not started: its message repeats a passage of {string.Join(", ", leaked)}");
+
+        // A sealed member reads inside its working directory only, and a private file has no business in the repository.
+        if (workingDirectory is not null && message.Files.Count > 0)
+            throw new MetaconcertException($"{member.Name} works in a repository, so it cannot be given a file of its own");
+
+        foreach ((string from, string to) in message.Files)
+            File.Copy(from, to);
+
+        RunRequest request = new(
+            Role: member.Name, Brief: message.Text, BriefFile: null, Cwd: cwd, Backend: Backend, Model: member.Model, Effort: null,
+            Permission: null, BudgetUsd: null, Timeout: timeout, ResumeSession: null, AttachFiles: [], Env: [], Stream: false);
+        RunResult result = await runner.RunAsync(request, RoleOf(member), new RunOptions(DiffByteCapBytes: 0, BackendConfig: backendConfig), job, cancellationToken);
+
+        RunStatus status = result.Status;
+        string? error = result.Error;
+        CutOutput cut = new([], member.Produces, []);
+        try
+        {
+            if (status is RunStatus.Success or RunStatus.SuccessWithIssues)
+                cut = OutputCutter.Cut(member, result.FinalMessage);
+        }
+        catch (MetaconcertException uncuttable)
+        {
+            // It answered and it cost what it cost: the receipt says both, and no piece is taken from an answer nobody can cut for sure.
+            (status, error) = (RunStatus.Failed, uncuttable.Message);
+        }
+
+        foreach ((string name, string text) in cut.Pieces)
+            folder.Pieces.Keep(name, text);
+
+        MemberReceipt receipt = new(
+            member.Name, member.Model, status, message.Sent, message.Absent, message.Copies, [.. cut.Pieces.Keys], cut.Missing, cut.Unrouted.Length,
+            result.DurationSeconds, result.CostUsd);
+        lock (receiptsGate)
+            File.AppendAllText(folder.Receipts, JsonSerializer.Serialize(receipt, MetaconcertJsonContext.Default.MemberReceipt) + "\n");
+
+        return new MemberAnswer(receipt, result.FinalMessage, error);
+    }
+
+    // The level only labels the run for the receipt and the trace: a sealed start takes its tools from the member's list, not from here.
+    private static ResolvedRole RoleOf(MemberFile member)
+    {
+        PermissionLevel level = (member.Edits, member.RunsCommands) switch
+        {
+            (true, true) => PermissionLevel.EditShell,
+            (true, false) => PermissionLevel.Edit,
+            (false, true) => PermissionLevel.Shell,
+            _ => PermissionLevel.ReadOnly,
+        };
+        return new ResolvedRole(
+            member.Name, member.SystemPrompt, Backend, member.Model, Effort: "", new PermissionPolicy(level, []), Blind: false, HasReport: false,
+            RoleSource: "metaconcert", Sealed: new SealedStart(member.Tools));
+    }
+}

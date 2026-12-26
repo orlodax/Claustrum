@@ -105,5 +105,6 @@ cases the machine cannot; when a rule is ambiguous, resolve it toward them.
 | `src/Claustrum.Core` | domain model, backends, process runner, git snapshot, config, jobs |
 | `src/Claustrum.Roles` | embedded role library (`roles/`), renderers, `sync`/`init` templates |
 | `src/Claustrum` | the single binary: CLI verbs and the `claustrum mcp` server |
+| `metaconcert/` | pinned copy of Metaconcert's member files, embedded in the binary; edited in their own repository, never here |
 | `tests/` | xunit projects, `fixtures/<backend>/` recorded outputs, `golden/<harness>/` renders |
 | `scripts/` | `smoke.ps1` / `smoke.sh` end-to-end checks |

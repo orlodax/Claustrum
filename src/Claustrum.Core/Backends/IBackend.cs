@@ -59,6 +59,18 @@ public interface IBackend
     string? ReadDirRefusal(string dir, PermissionLevel level) => null;
 
     /// <summary>
+    /// Whether <see cref="Build"/> applies <c>ResolvedRole.Sealed</c>. False by default, so a backend whose start was never measured refuses a
+    /// sealed role instead of running it half open.
+    /// </summary>
+    bool CanSeal => false;
+
+    /// <summary>
+    /// What a finished sealed run was given beyond its seal, by the harness's own account, or null when it says nothing was. A run with a
+    /// breach is failed: what it answered cannot be used. Read only when <see cref="CanSeal"/>.
+    /// </summary>
+    string? SealBreach(string stdout, SealedStart seal) => null;
+
+    /// <summary>
     /// What a finished run's stdout says about its tool calls, for <see cref="EnvironmentClassifier"/> (#145). Null when this backend's
     /// stream is not read for them: cursor, copilot and api are unclassified, and their receipts carry dispatch and report issues only.
     /// </summary>

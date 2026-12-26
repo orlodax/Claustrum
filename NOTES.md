@@ -7640,3 +7640,72 @@ environment, since the `claude` backend still forwards it (unchanged).
 not stated word for word). `--resume` of a session across the two credentials: `ClaudeSessionCost` reads a session's last receipt whichever backend
 wrote it, which is assumed to be right. `acp-opencode` has the same `permissionByBackend` gap against `opencode` that `claude-console` closes for
 `claude` (`Config.PermissionOn`); it is left as it was.
+
+## A sealed start (2026-12-26)
+
+A role can carry `ResolvedRole.Sealed`: it then starts with its system prompt, its brief, the tools in `SealedStart.Tools` and
+nothing else. It exists for Metaconcert's members (next section), whose whole value is what they were *not* told. No existing
+role uses it, and nothing a user of the binary sees changes.
+
+**Why process isolation was not enough.** Measured with Claude Code 2.1.358 and Haiku, asking each run about text it could only
+know by having been given it. "Open" is the option set of a read-only role, typed by hand.
+
+| | open | sealed |
+|---|---|---|
+| the user's own CLAUDE.md | arrives | does not |
+| git status and recent commits | arrive | do not |
+| memory folder, plugins, skills, agents of the user | loaded | not loaded |
+| tools offered | 28-30 | the ones named |
+| Read outside the working directory | allowed | refused |
+| **the account's email address** | arrives | **arrives** |
+| text around the message | ~69,000 tokens | ~700 with no tools, ~2,300 with a few |
+
+**Which option does what.** `--safe-mode` drops the customisations but leaves Read free to open any file on the machine.
+`--restricted` confines the file tools to the working directory and would also remove Bash and WebFetch, which come back only when
+`--tools` names them. `--system-prompt-file` replaces the default prompt, where git status lives; the appended form keeps it.
+`--tools ""` is "none", not "the default". Under `dontAsk` a tool must be in `--allowedTools` as well as in `--tools`, the web
+tools included. `--setting-sources project` is not a substitute: the user's CLAUDE.md still arrived with a project under the
+home directory. Web search, web fetch, `git log` in a worktree, Edit and Write inside the working directory all ran sealed; a Write
+outside it and one to `.claude/settings.json` were refused.
+
+**Checked, not trusted.** claude 2.1.269 ignored a flag it did not know, so an old install would have started open without a word
+(2.1.358 exits 1 instead). `ClaudeSeal.Breach` therefore reads the run's own `init` line and Runner fails the run when it lists a
+tool beyond the seal, an MCP server, a plugin that is not built in, or a memory folder, and when there is no such line at all. It cannot
+see an instruction file directly: a CLAUDE.md is not listed there, so the plugins and the memory folder stand in for "safe mode was on".
+
+**What a seal does not cover.**
+- *The email address.* Claude Code tells every session the signed-in account's address, sealed or not, with an instruction not to pass
+  it on. No documented option removes it (`IS_DEMO=1` only hides it on screen). `CLAUDE_CODE_USER_EMAIL` looks like it might
+  replace it, but it is undocumented and would mean stating a false identity to the vendor, so it is not used.
+- *A shell.* A role with Bash can `cat` whatever the user can. Sealing removes what is handed over, not what can be fetched.
+- *The working directory's path*, the platform and the date are in the environment block.
+- *Managed settings* of an organisation still apply, by design of both flags.
+
+**Who can seal.** `IBackend.CanSeal` is false by default and Runner refuses the run, so a backend nobody measured cannot run a member half
+open. `claude-console` is refused too: its `--settings` block was not measured together with these flags. Anything that would open the
+seal (an installed agent, user MCP servers, read dirs, a resumed session) is refused by name, not dropped in silence.
+
+## Metaconcert: members, pieces, and who sees what (2026-12-26)
+
+`metaconcert/members/` is a pinned copy of the member files of github.com/orlodax/metaconcert, at the commit in `metaconcert/COMMIT`.
+They are edited there and copied here, never the other way. The design of the command they are for is `CLAUSTRUM.md` in that repository;
+what exists so far is what every member run needs, with no CLI verb yet.
+
+In Claude Code an agent directs a run: it reads everything and is trusted to leave things out. Here a program does, and the point is
+that leaving out takes no discipline:
+
+- `MessageComposer` walks the member's own `receives`. It has no parameter for a sentence of the caller's.
+- `PieceStore` files `quarantine`, `human-estimate` and `model-delta` in a folder of their own, by name, and `Find` does not look there.
+- `MemberFileParser` refuses a member that asks for one of those, that both receives and never receives a name, or whose tools a sealed
+  start was not measured with. It does this before anything runs.
+- `OutputCutter` decides by headings only. A declared name opens its section at any heading level and as a bold line, because `## IDEA`
+  written for `### IDEA` would otherwise make the idea the last paragraph of the problem. An undeclared heading at the format's level goes
+  to nobody. A name written twice, or a code block left open, makes the answer unusable: guessing would be a judgement.
+- `CopyCheck` compares what is about to be sent with what is withheld. A passage of a held piece stops the member; one of a piece on its
+  `never` list goes on the receipt, because two pieces cut from one source may share a fact ("forty people a week find the shop closed"
+  was in both the problem and the claims of the first live run). It finds copies and no paraphrase. A withheld *file* is not compared: the
+  pieces are cut from it.
+
+A file a member reads is copied into its room under the piece's name, since `why-we-should-sell-the-shop.md` tells a reader the idea. A run
+lives in `~/.claustrum/metaconcert/<run>/`, not in the job store, which keeps the last 200 jobs with their full text; `receipts.jsonl` holds names, sizes,
+hashes and counts and no text, so it can outlive the rest.

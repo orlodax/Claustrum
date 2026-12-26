@@ -67,6 +67,11 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
 
     public RunTrace? Trace(string stdout) => ClaudeTrace.Read(stdout);
 
+    // Not claude-console: its `--settings` env block is one more thing a sealed run would load, and the pair was not measured.
+    public bool CanSeal => !console;
+
+    public string? SealBreach(string stdout, SealedStart seal) => ClaudeSeal.Breach(stdout, seal);
+
     // claude-console without its key is a Problem, as the api backend's no-key is: `--probe` then skips the paid round trip.
     public async Task<Doctor> DetectAsync(BackendConfig? config, CancellationToken cancellationToken)
     {
@@ -80,6 +85,9 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
     {
         // Refused before anything is spawned, and never answered from the subscription: the name is the choice of account.
         (Dictionary<string, string> env, string[]? removeEnv) = console ? ConsoleEnv(run.Env) : SubscriptionEnv(run.Env);
+
+        if (run.Role.Sealed is { } seal)
+            return new ProcessSpec(SubscriptionName, ClaudeSeal.Args(run, seal), run.Cwd, env, [], StdinText: run.Brief, McpServers: [], RemoveEnv: removeEnv);
 
         bool resuming = run.ResumeSession is { Length: > 0 };
 
@@ -363,7 +371,7 @@ public sealed class ClaudeBackend(IPlatform platform, bool console = false) : IB
     // `Bash(git merge*)` caught it). The exact `Bash(git merge)` beside it keeps the bare verb denied
     // even when the entry carries its own `*` ("git push*"): a trailing ` *` matches the bare command
     // only as the rule's sole wildcard (code.claude.com/docs/en/permissions, read 2026-10-02).
-    private static string BashDenyRules(string[] deny)
+    internal static string BashDenyRules(string[] deny)
     {
         IEnumerable<string> rules = deny.SelectMany(pattern => (string[])[$"Bash({pattern})", $"Bash({pattern} *)"]);
         return string.Join(',', rules);

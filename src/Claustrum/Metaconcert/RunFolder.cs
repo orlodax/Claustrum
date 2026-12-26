@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Claustrum.Core.Jobs;
+using Claustrum.Core.Platform;
+
+namespace Claustrum.Metaconcert;
+
+/// <summary>
+/// Everything one run writes: <c>~/.claustrum/metaconcert/&lt;run&gt;/</c>, readable by its owner only. Not the job store, which keeps the
+/// last 200 jobs with their full text: what is examined here is often private, and this folder can be deleted as one thing.
+/// </summary>
+internal sealed class RunFolder
+{
+    private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    private int started;
+
+    private RunFolder(string id, string path)
+    {
+        Id = id;
+        Path = path;
+        Pieces = new PieceStore(path);
+    }
+
+    public string Id { get; }
+
+    public string Path { get; }
+
+    public PieceStore Pieces { get; }
+
+    public string Receipts => System.IO.Path.Combine(Path, "receipts.jsonl");
+
+    public static RunFolder Create(IPlatform platform)
+    {
+        string root = System.IO.Path.Combine(JobDirectory.ResolveHome(platform), "metaconcert");
+        CreateOwnerOnly(root);
+
+        string id;
+        do
+            id = $"{DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{RandomNumberGenerator.GetHexString(8, lowercase: true)}";
+        while (Directory.Exists(System.IO.Path.Combine(root, id)));
+
+        string path = System.IO.Path.Combine(root, id);
+        CreateOwnerOnly(path);
+        return new RunFolder(id, path);
+    }
+
+    /// <summary>
+    /// A numbered job folder for the next member, and its room: the empty folder a sealed member works in, which holds only the files its message names.
+    /// </summary>
+    public (JobPaths Job, string Room) Next(string member)
+    {
+        string name = $"{Interlocked.Increment(ref started):00}-{member}";
+        string job = System.IO.Path.Combine(Path, "jobs", name);
+        string room = System.IO.Path.Combine(Path, "rooms", name);
+        Directory.CreateDirectory(job);
+        Directory.CreateDirectory(room);
+        return (JobDirectory.PathsIn(name, job), room);
+    }
+
+    // Windows has no mode to set: the folder inherits the user profile's ACL.
+    private static void CreateOwnerOnly(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(path);
+        else
+            Directory.CreateDirectory(path, OwnerOnly);
+    }
+}
