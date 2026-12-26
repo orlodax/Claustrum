@@ -134,4 +134,28 @@ public sealed class MessageComposerTests : IDisposable
     [InlineData("")]
     [InlineData("a/b")]
     public void APieceNameIsNeverAPath(string name) => Assert.Throws<MetaconcertException>(() => new PieceStore(folder).Keep(name, "x"));
+
+    // What was there before a held piece was written is no copy of it. The same words filed later, or in a text changed since, are.
+    [Fact]
+    public void AHeldPieceThatQuotesWhatCameBeforeItIsNoLeak()
+    {
+        const string shared = "a voucher applies only to the basket it was entered on";
+        PieceStore pieces = new(folder);
+        pieces.Keep("spec", $"The map says that {shared}.");
+        pieces.Keep("map-check", $"HELD, since {shared}.");
+        pieces.NoteEarlier("model-delta", ["model-delta", "map-check"]);
+        pieces.Keep("model-delta", $"The map had it right: {shared}.");
+        MemberFile attacker = TestMembers.Parse() with { Receives = ["spec", "map-check", "diff"] };
+
+        // `map-check` is by the same author, whichever was filed first.
+        Assert.Equal(["map-check"], Copied());
+
+        pieces.Keep("diff", $"+ # {shared}");
+        Assert.Equal(["map-check", "diff"], Copied());
+
+        pieces.Keep("spec", $"Another map, and {shared}.");
+        Assert.Equal(["spec", "map-check", "diff"], Copied());
+
+        string[] Copied() => [.. MessageComposer.Compose(attacker, pieces, folder, ["diff"]).Copies.Where(copy => copy.Withheld == "model-delta").Select(copy => copy.SentIn)];
+    }
 }

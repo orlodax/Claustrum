@@ -16,6 +16,9 @@ internal sealed record DiagnosisAnswer(string Pause)
 
     public string? SameAs { get; init; }
 
+    /// <summary>What the member changed left the test what it was: its result counts.</summary>
+    public bool AsWritten { get; init; }
+
     public bool AnotherTest { get; init; }
 
     public bool ChooseAgain { get; init; }

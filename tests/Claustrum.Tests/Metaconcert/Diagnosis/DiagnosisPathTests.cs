@@ -252,6 +252,23 @@ public sealed partial class DiagnosisPathTests : IDisposable
         Assert.Contains("a passage of a held piece was sent to a member, by your leave", run.State().Defects);
     }
 
+    // Seen live 2026-12-26: the builder says what it found of a criterion in the criterion's own words, and the attack gets the criteria.
+    [Fact]
+    public async Task ABuildersAccountThatQuotesItsInstructionsStopsNothingAsync()
+    {
+        const string quoted = "the total of no numbers at all is a plain zero";
+        run.Crew.Answers["mc-oracle"] = [$"{Answers.Criteria}\nIs it settled that {quoted}?"];
+        run.Crew.Answers["mc-builder"] = [Answers.Built.Replace("- DELTA-LEEK", $"- Nothing says that {quoted}.\n- DELTA-LEEK", StringComparison.Ordinal)];
+        await run.ToTheChoiceAsync();
+        await run.AnswerAsync(answer => answer with { Test = "1", SameAs = "2" });
+
+        DiagnosisOutcome done = await run.AnswerAsync(answer => answer with { Go = true });
+
+        Assert.StartsWith($"Diagnosis {run.RunId} is done.", done.Text, StringComparison.Ordinal);
+        Assert.Contains(quoted, run.Crew.Briefs("mc-adversary")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("DELTA-LEEK", run.Crew.Briefs("mc-adversary")[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task WhatCannotBeDiagnosedIsRefusedBeforeAnythingIsWrittenAsync()
     {

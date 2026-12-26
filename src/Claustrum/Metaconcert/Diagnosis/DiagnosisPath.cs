@@ -109,25 +109,30 @@ internal sealed class DiagnosisPath(IPlatform platform, Runner runner, BackendCo
         });
     }
 
-    /// <summary>Where a run is, for a person who comes back to it. It moves nothing, so it needs no turn at the run.</summary>
-    public DiagnosisOutcome Show(string run)
+    /// <summary>
+    /// Where a run is, for a person who comes back to it. It moves nothing, so it needs no turn at the run. <paramref name="held"/> is
+    /// <see cref="HeldAsync"/>'s: it names the command that goes on, in place of the plain one, which would be refused.
+    /// </summary>
+    public DiagnosisOutcome Show(string run, string? held = null)
     {
+        string note = held is null ? "" : $"\n{held}";
         (_, DiagnosisStore store) = Open(run);
         DiagnosisState state = store.Load();
         if (state.Step == DiagnosisStep.Ended)
         {
             string over = store.Final() ?? $"Diagnosis {run} is over and its report was not written:\n  claustrum metaconcert continue {run}\n";
-            return new DiagnosisOutcome(over, Waiting: false, RunStatus.Success);
+            return new DiagnosisOutcome(over + note, Waiting: false, RunStatus.Success);
         }
 
         if (state.Pause is { } pause)
         {
             string answered = store.Claimed(pause) is null ? "" : $"\nThis pause is answered and the run is not past it: `claustrum metaconcert continue {run}`.\n";
-            return new DiagnosisOutcome(store.PauseText(pause) + answered, Waiting: true, RunStatus.Success);
+            return new DiagnosisOutcome(store.PauseText(pause) + answered + note, Waiting: true, RunStatus.Success);
         }
 
+        string next = held is null ? $"  claustrum metaconcert continue {run}\n" : note;
         string failed = state.Failure is { } failure ? $"It stopped at the {state.Step} step: {failure}\n" : $"It is at the {state.Step} step, running or interrupted.\n";
-        return new DiagnosisOutcome($"Diagnosis {run} waits for no answer. {failed}  claustrum metaconcert continue {run}\n", Waiting: false, RunStatus.Success);
+        return new DiagnosisOutcome($"Diagnosis {run} waits for no answer. {failed}{next}", Waiting: false, RunStatus.Success);
     }
 
     /// <summary>

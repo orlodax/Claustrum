@@ -31,7 +31,9 @@ internal static class DiagnosisReport
         Piece("How the map differed from the code, by the builder, shown to no member", Saying(pieces.Held().GetValueOrDefault("model-delta")));
         Change(text, context, state, left, ignored);
 
-        text.Append($"\nWho was right: {DiagnosisVerdict.Of(state, pieces.Held().ContainsKey("hunch"))}\n");
+        bool hunch = pieces.Held().ContainsKey("hunch");
+        string verdict = DiagnosisVerdict.Of(state, hunch);
+        text.Append($"\nWho was right: {verdict}. {DiagnosisVerdict.Meaning(verdict, hunch)}\n");
         DiagnosisText.Listed(text, "\nNot as planned", [.. state.Defects.Select(defect => $"- {defect}")]);
 
         MemberReceipt[] receipts = context.Store.Receipts();

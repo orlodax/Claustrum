@@ -14,8 +14,8 @@ internal static class AnswerRules
         [
             .. new (string Verb, bool Given)[]
             {
-                ("--go", answer.Go), ("--stop", answer.Stop), ("--test", answer.Test is not null), ("--another-test", answer.AnotherTest),
-                ("--choose-again", answer.ChooseAgain), ("--map-again", answer.MapAgain),
+                ("--go", answer.Go), ("--stop", answer.Stop), ("--test", answer.Test is not null), ("--as-written", answer.AsWritten),
+                ("--another-test", answer.AnotherTest), ("--choose-again", answer.ChooseAgain), ("--map-again", answer.MapAgain),
             }.Where(verb => verb.Given).Select(verb => verb.Verb),
         ];
         if (given is not [string verb] || !takes.Contains(verb))
@@ -36,12 +36,18 @@ internal static class AnswerRules
         return state.Pause!.Kind switch
         {
             PauseKind.Choose => ["--test", "--stop"],
-            PauseKind.TestFailed or PauseKind.Inconclusive => CanAskForAnotherTest(state, roster)
-                ? ["--go", "--another-test", "--choose-again", "--stop"]
-                : ["--go", "--choose-again", "--stop"],
+            PauseKind.TestFailed or PauseKind.Inconclusive => WithoutResult(state, roster),
             PauseKind.MapUnclear => ["--go", "--map-again", "--stop"],
             _ => ["--go", "--stop"],
         };
+    }
+
+    /// <summary>What a question about a test without a result takes, in the order it is shown.</summary>
+    public static string[] WithoutResult(DiagnosisState state, DiagnosisRoster roster)
+    {
+        string[] asWritten = state.Doubted is null ? [] : ["--as-written"];
+        string[] another = CanAskForAnotherTest(state, roster) ? ["--another-test"] : [];
+        return [.. asWritten, "--go", .. another, "--choose-again", "--stop"];
     }
 
     public static bool CanAskForAnotherTest(DiagnosisState state, DiagnosisRoster roster) => WhyNoOtherTest(state, roster) is null;
@@ -97,7 +103,8 @@ internal static class AnswerRules
     {
         PauseKind kind = state.Pause!.Kind;
         string[] asking = state.Asking;
-        state = state with { Pause = null, Why = null, Seen = null, Asking = [] };
+        TestRun? doubted = state.Doubted;
+        state = state with { Pause = null, Why = null, Seen = null, Doubted = null, Asking = [] };
         if (answer.Stop)
             return DiagnosisSteps.End(state, "you stopped it");
 
@@ -115,6 +122,8 @@ internal static class AnswerRules
             case PauseKind.TestFailed or PauseKind.Inconclusive:
                 return answer switch
                 {
+                    { AsWritten: true } => DiagnosisSteps.Counted(
+                        DiagnosisSteps.Defect(state, "a test its member says it changed was counted by your word, with its result in view"), doubted!),
                     { AnotherTest: true } => state with { Step = DiagnosisStep.NewTest, Tries = state.Tries + 1 },
                     { ChooseAgain: true } => DiagnosisSteps.Ask(state with { Chosen = null, Step = DiagnosisStep.Test }, PauseKind.Choose),
                     _ => DiagnosisSteps.Defect(state with { Step = DiagnosisStep.Criteria }, "built without a test that left the hypothesis standing"),

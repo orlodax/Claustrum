@@ -62,8 +62,8 @@ internal static partial class MessageComposer
         return mark;
     }
 
-    // Held pieces against everything sent, the files too, except one this member cut out of its own input: it is still in there. The texts
-    // its `never` names against the texts sent only, since the pieces are cut from the source and a file would match them all.
+    // Held pieces against everything sent, the files too, except one this member cut out of its own input: it is still in there; and except
+    // a text that was there before the held one was written, which is no copy of it (PieceStore.NoteEarlier). The texts its `never` names against the texts sent only, since the pieces are cut from the source and a file would match them all.
     private static CopiedPassage[] Copies(MemberFile member, PieceStore pieces, Dictionary<string, string> sent, IEnumerable<string> files)
     {
         KeyValuePair<string, string>[] held = [.. pieces.Held().Where(piece => !member.Produces.Contains(piece.Key))];
@@ -73,7 +73,11 @@ internal static partial class MessageComposer
             .Select(piece => new KeyValuePair<string, string>(piece.Key, piece.Value!))];
         KeyValuePair<string, string>[] read = held.Length == 0 ? [] : [.. files.Select(path => new KeyValuePair<string, string>(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path)))];
 
-        return [.. Compared(held, [.. sent, .. read]).Concat(Compared(never, [.. sent]))];
+        return
+        [
+            .. held.SelectMany(hidden => Compared([hidden], [.. sent.Where(piece => !pieces.IsEarlier(hidden.Key, piece.Key, piece.Value)), .. read])),
+            .. Compared(never, [.. sent]),
+        ];
     }
 
     private static IEnumerable<CopiedPassage> Compared(KeyValuePair<string, string>[] withheld, KeyValuePair<string, string>[] sent) =>

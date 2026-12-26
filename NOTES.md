@@ -7885,7 +7885,9 @@ and the pieces in the run folder keep the member's own.
 **A replacement test** is asked of the member that wrote the hypothesis, with the entry as `test-wanted` and nothing that says why, and only when its
 file takes `test-wanted`: the program adds no words to a member's prompt. A test counts as run only when the first line under BRANCH MATCHED is
 `P`, `Q` or `NONE` and nothing else, and DEVIATIONS says none: "P or Q cannot be told apart" was read as `P`, and a test the member rewrote ruled a
-hypothesis out (both reproduced 2026-12-26). `NOT-RUN`, a changed test and an answer nobody can read are no result: the verdict is then
+hypothesis out (both reproduced 2026-12-26). The first live run then met the opposite: `None to the command. I ran it verbatim, prefixed with
+the shell's time`. No pattern tells that from a real change, so the person says it with `--as-written`, and the ledger records that they knew the
+result when they did. `NOT-RUN`, a changed test and an answer nobody can read are no result: the verdict is then
 `unresolved`. A missing DEVIATIONS is recorded and not refused. `HELD` under MAP CHECK must be alone too; `WRONG` with words after it asks anyway.
 A line all in bold reads as a heading, so `**P**` under BRANCH MATCHED left the section empty: the words the program reads are never headings, nor
 is a bold sentence that opens a section (`Sections.IsSaid`). The defect line in the ledger holds the program's words only, the person the member's.
@@ -7915,7 +7917,10 @@ phase: a member that listed `quarantine` under `produces` was not compared with 
 replaced it.
 
 **Held passages.** A message that repeats a passage of a held piece stops the step and asks. The leave given is for those words, of that piece, in
-that one (`HeldPassages.Hash`): the same words in another piece are asked about again. Nothing held is in `state.json`; the question's own text in
+that one (`HeldPassages.Hash`): the same words in another piece are asked about again. The builder's account quotes the map and the criteria it was
+given, so the attack stopped on its own input in the second live run (2026-12-26): what was filed before the builder started is noted by name and
+hash (`PieceStore.NoteEarlier`), and is no copy of the account. The quarantine gets no such note: it is cut out of what was already there, and a
+claim quoted in the repository's own instructions must still stop a message. Nothing held is in `state.json`; the question's own text in
 `pauses/` quotes it, which is a file of the run folder like the others.
 
 **What a member can open.** The report where it lies and as the copy holds it, and the repository's `.metaconcert/ledger.md`, are closed by rule

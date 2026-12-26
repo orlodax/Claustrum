@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Claustrum.Core.IO;
 
@@ -98,6 +100,33 @@ internal sealed partial class PieceStore(string folder)
                 ? Directory.EnumerateFiles(held, "*.md").ToDictionary(path => Path.GetFileNameWithoutExtension(path), File.ReadAllText, StringComparer.Ordinal)
                 : [];
     }
+
+    /// <summary>
+    /// Notes every text that is here before the author of a held piece starts, but those it writes itself: what both say, the held one
+    /// took from them. Only for a piece its author writes anew, never for one cut out of what was already there.
+    /// </summary>
+    public void NoteEarlier(string heldName, string[] itsAuthorWrites)
+    {
+        lock (gate)
+        {
+            string[] here = Directory.Exists(routable) ? Directory.GetFiles(routable, "*.md") : [];
+            Directory.CreateDirectory(held);
+            AtomicFile.WriteAllText(
+                NoteFor(heldName),
+                string.Join('\n', here.Where(path => !itsAuthorWrites.Contains(Path.GetFileNameWithoutExtension(path))).Select(path => Print(Path.GetFileNameWithoutExtension(path), File.ReadAllText(path)))));
+        }
+    }
+
+    /// <summary>Whether this very text was here, under this name, when <see cref="NoteEarlier"/> looked.</summary>
+    public bool IsEarlier(string heldName, string name, string text)
+    {
+        lock (gate)
+            return File.Exists(NoteFor(heldName)) && File.ReadAllLines(NoteFor(heldName)).Contains(Print(name, text));
+    }
+
+    private string NoteFor(string heldName) => Path.Combine(held, $"{PieceName.Checked(heldName)}.earlier");
+
+    private static string Print(string name, string text) => $"{name} {Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))}";
 
     // A name is one thing at a time: the text filed last or the file kept last.
     private void Drop(string name)

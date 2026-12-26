@@ -48,6 +48,7 @@ internal static class DiagnosisCommands
         Option<string?> estimate = new("--estimate") { Description = "What you expect it to cost. Kept from every member." };
         Option<string?> test = new("--test") { Description = "The number of the hypothesis to test, or none." };
         Option<string?> sameAs = new("--same-as") { Description = "The number of the hypothesis that says the same thing as your suspicion, or none." };
+        Option<bool> asWritten = new("--as-written") { Description = "What the member says it changed left the test what it was: count its result." };
         Option<bool> anotherTest = new("--another-test") { Description = "Ask for another test in place of one that could not run or did not say." };
         Option<bool> chooseAgain = new("--choose-again") { Description = "Go back to the list of hypotheses." };
         Option<bool> mapAgain = new("--map-again") { Description = "Draw the map again and write new hypotheses." };
@@ -61,8 +62,8 @@ internal static class DiagnosisCommands
 
         Command command = new("answer", "Answer the question a diagnosis waits on, and go on to the next one.")
         {
-            run, pause, go, stop, hunch, hunchFile, estimate, estimateFile, test, testFile, sameAs, sameAsFile, anotherTest, chooseAgain, mapAgain,
-            answers, answersFile, timeout,
+            run, pause, go, stop, hunch, hunchFile, estimate, estimateFile, test, testFile, sameAs, sameAsFile, asWritten, anotherTest, chooseAgain,
+            mapAgain, answers, answersFile, timeout,
         };
         command.SetAction(async parseResult =>
         {
@@ -78,6 +79,7 @@ internal static class DiagnosisCommands
                 Estimate = Said(parseResult, estimate, estimateFile),
                 Test = Said(parseResult, test, testFile)?.Trim().ToLowerInvariant(),
                 SameAs = Said(parseResult, sameAs, sameAsFile)?.Trim().ToLowerInvariant(),
+                AsWritten = parseResult.GetValue(asWritten),
                 AnotherTest = parseResult.GetValue(anotherTest),
                 ChooseAgain = parseResult.GetValue(chooseAgain),
                 MapAgain = parseResult.GetValue(mapAgain),
@@ -98,9 +100,7 @@ internal static class DiagnosisCommands
         {
             DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig: null, SafeConsole.Error);
             string id = parseResult.GetRequiredValue(run);
-            DiagnosisOutcome outcome = diagnosis.Show(id);
-            string held = await diagnosis.HeldAsync(id) is { } note ? $"\n{note}" : "";
-            return Print(outcome with { Text = outcome.Text + held });
+            return Print(diagnosis.Show(id, await diagnosis.HeldAsync(id)));
         });
         return command;
     }

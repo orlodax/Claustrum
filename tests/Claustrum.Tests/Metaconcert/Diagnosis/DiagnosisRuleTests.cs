@@ -191,6 +191,15 @@ public sealed class DiagnosisRuleTests
         Assert.Equal(verdict, DiagnosisVerdict.Of(state, hunch));
     }
 
+    [Fact]
+    public void EveryVerdictIsSaidInItsOwnSentence()
+    {
+        string[] verdicts = ["no-comparison", "unresolved", "agreed", "diverged", "diverged-and-member-was-right", "diverged-and-human-was-right"];
+
+        Assert.Equal(verdicts.Length, verdicts.Select(verdict => DiagnosisVerdict.Meaning(verdict, hunch: true)).Distinct(StringComparer.Ordinal).Count());
+        Assert.StartsWith("The report named another cause", DiagnosisVerdict.Meaning("diverged", hunch: false), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(RunStatus.Cancelled, "x", "cancelled")]
     [InlineData(RunStatus.Timeout, "x", "timed out")]

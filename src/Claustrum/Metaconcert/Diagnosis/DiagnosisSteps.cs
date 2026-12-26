@@ -145,24 +145,35 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
             return Untestable(state, unclear, wrote, observation);
         }
 
-        string[] deviations = Sections.All(observation, "DEVIATIONS");
-        if (deviations.Any(SectionSays.Something))
-            return Untestable(state, "the member did not run it as written", $":\n{TextBlocks.Quoted(string.Join("\n\n", deviations))}", observation);
-        if (deviations.All(string.IsNullOrWhiteSpace))
-            state = Defect(state, "the member that ran the test wrote no DEVIATIONS section, so that it ran as written is not said");
-
         bool pKills = OutcomeMap.PKills(chosen.Outcome) is true;
         TestOutcome outcome = said is ["NONE"] ? TestOutcome.Inconclusive
             : said is ["P"] == pKills ? TestOutcome.Died
             : TestOutcome.Stood;
-        string statement = DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses);
-        state = state with { Tests = [.. state.Tests, new TestRun(state.RankedRound, chosen.Number, statement, outcome, observation)] };
-        progress($"the test: the hypothesis {outcome switch { TestOutcome.Died => "is ruled out", TestOutcome.Stood => "stands", _ => "is neither ruled out nor standing" }}");
-        return outcome switch
+        TestRun run = new(state.RankedRound, chosen.Number, DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses), outcome, observation);
+
+        // Whether a change is harmless ("none to the command, I timed it") is not the program's to guess: the person says it, or it is no result.
+        string[] deviations = Sections.All(observation, "DEVIATIONS");
+        if (deviations.Any(SectionSays.Something))
+        {
+            string changed = $". It says:\n{TextBlocks.Quoted(string.Join("\n\n", deviations))}";
+            return Untestable(state with { Doubted = run }, "the member did not say that it ran as written", changed, observation);
+        }
+
+        if (deviations.All(string.IsNullOrWhiteSpace))
+            state = Defect(state, "the member that ran the test wrote no DEVIATIONS section, so that it ran as written is not said");
+        progress($"the test: the hypothesis {DiagnosisText.Said(outcome)}");
+        return Counted(state, run);
+    }
+
+    /// <summary>What a test that counts does to the run.</summary>
+    public static DiagnosisState Counted(DiagnosisState state, TestRun run)
+    {
+        state = state with { Tests = [.. state.Tests, run] };
+        return run.Outcome switch
         {
             TestOutcome.Died => Ask(state with { Chosen = null }, PauseKind.Choose),
             TestOutcome.Stood => state with { Step = DiagnosisStep.Criteria },
-            _ => Ask(state with { Why = "its result matches neither of the two that were written down", Seen = observation }, PauseKind.Inconclusive),
+            _ => Ask(state with { Why = "its result matches neither of the two that were written down", Seen = run.Seen }, PauseKind.Inconclusive),
         };
     }
 
@@ -225,6 +236,8 @@ internal sealed class DiagnosisSteps(DiagnosisContext context, DiagnosisCrew cre
         if (context.Store.Result(key, builder.Name) is not null && await ChangeLostAsync(state, cancellationToken))
             context.Store.Discard(key, builder.Name);
 
+        // Its account quotes the map and the criteria it worked from, and the attack gets both: seen live, that is no leak of the account.
+        Pieces.NoteEarlier("model-delta", builder.Produces);
         CrewAnswer[] answers = await crew.RunAsync(key, [builder], Base(state) with { Kept = true }, cancellationToken);
         if (answers[0].Result is null)
             throw new StepFailedException(answers[0].Status, answers[0].Failure ?? $"{builder.Name} gave no answer");

@@ -127,7 +127,7 @@ internal static partial class DiagnosisText
         if (asks)
             text.Append($"\nSay which to test, and which one, if any, says the same thing as {(hunch ? "what you suspect" : "what the report claims")}.\n");
         if (offered.Length > 0)
-            text.Append($"\nThe member that runs the test can see a command line: --test-file{(asks ? " and --same-as-file" : "")} keep your choice out of it.\n");
+            text.Append($"\nThe member that runs the test can see a command line: --test-file{(asks ? " and --same-as-file keep" : " keeps")} your choice out of it.\n");
         string numbers = string.Join('|', offered.Select(one => one.Number.ToString(CultureInfo.InvariantCulture)).Append("none"));
         string same = asks ? $" --same-as <{(state.Hypotheses.Length == 1 ? "1" : $"1-{state.Hypotheses.Length}")}|none>" : "";
         return Commands(text, state, $"--test <{numbers}>{same}", "--stop");
@@ -148,13 +148,26 @@ internal static partial class DiagnosisText
             text.Append($"\nWhat was answered:\n{Observation(context, seen)}\n");
 
         string? none = AnswerRules.WhyNoOtherTest(state, context.Roster);
+        if (state.Doubted is { } doubted)
+        {
+            text.Append($"\nIf what it changed leaves the test what it was, say so with --as-written: then the hypothesis {Said(doubted.Outcome)}.\n");
+            text.Append("You say it knowing the result, and the ledger notes that.\n");
+        }
+
         text.Append("\nYou can go on with no evidence for it, ");
         text.Append(none is null ? "ask for another test (whoever writes it is not told that you chose this one), " : "");
         text.Append("go back to the list, or stop.\n");
         if (none is not null)
             text.Append($"Another test cannot be asked for: {none}.\n");
-        return Commands(text, state, [.. new[] { "--go", none is null ? "--another-test" : "", "--choose-again", "--stop" }.Where(option => option.Length > 0)]);
+        return Commands(text, state, AnswerRules.WithoutResult(state, context.Roster));
     }
+
+    public static string Said(TestOutcome outcome) => outcome switch
+    {
+        TestOutcome.Died => "is ruled out",
+        TestOutcome.Stood => "stands",
+        _ => "is neither ruled out nor standing",
+    };
 
     private static string Questions(DiagnosisContext context, DiagnosisState state)
     {
