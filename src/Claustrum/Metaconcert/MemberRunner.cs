@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Claustrum.Core;
+using Claustrum.Core.Backends;
 using Claustrum.Core.Config;
 using Claustrum.Core.Jobs;
 using Claustrum.Core.Model;
@@ -45,7 +46,8 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         folder.Ended(job.Id);
 
         RunStatus status = result.Status;
-        string? error = result.Error;
+        // With no failure of its own to report, Runner gives the member's last message, and a member's words go to no terminal and no ledger.
+        string? error = result.Error is { } said && said == result.FinalMessage ? ProvidersRefusal(result) : result.Error;
         CutOutput cut = new([], member.Produces, [], []);
         try
         {
@@ -68,6 +70,12 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
             folder.Pieces.Replace(member.Produces, cut.Pieces);
 
         return new MemberAnswer(receipt, result.FinalMessage, error, cut.Pieces);
+    }
+
+    // What the provider said, when the run failed because it refused. `ErrorDetail` of any other failure is the member's text again.
+    private static string? ProvidersRefusal(RunResult result)
+    {
+        return result.ErrorKind is { } kind && ProviderErrors.IsProviderSide(kind) ? result.ErrorDetail : null;
     }
 
     private ComposedMessage Prepare(MemberFile member, string[] mayBeAbsent, string? workingDirectory, string room)

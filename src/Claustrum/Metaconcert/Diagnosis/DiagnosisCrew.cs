@@ -10,22 +10,35 @@ internal sealed class DiagnosisCrew(DiagnosisContext context, MemberRunner runne
     // A member with one of these can reach code on its own, so it works in the copy; without, in an empty room with what it is sent.
     private static readonly string[] codeTools = ["Grep", "Glob", "Edit", "Write", "Bash"];
 
-    // `resetTo`: the commit the copy's files are put back to before anybody starts, or null to leave them as they are.
-    public async Task<CrewAnswer[]> RunAsync(string key, MemberFile[] members, string? resetTo, CancellationToken cancellationToken)
+    /// <summary>The person has said to drop what the copy holds; used once, by the first step that finds something.</summary>
+    public bool DiscardChange { get; set; }
+
+    /// <summary>What was done to the copy that the run's record must say.</summary>
+    public List<string> Notes { get; } = [];
+
+    public async Task<CrewAnswer[]> RunAsync(string key, MemberFile[] members, CopyAt copy, CancellationToken cancellationToken)
     {
         Dictionary<string, MemberResult> kept = members
             .Select(member => context.Store.Result(key, member.Name))
             .OfType<MemberResult>()
             .ToDictionary(result => result.Member, StringComparer.Ordinal);
         MemberFile[] waiting = [.. members.Where(member => !kept.ContainsKey(member.Name))];
-        if (waiting.Any(WorksInTheCopy))
-            await context.Tree.EnsureAsync(resetTo, cancellationToken);
+        bool inCopy = waiting.Any(member => HasSomething(member) && WorksInTheCopy(member));
+        if (inCopy)
+            await ReadyAsync(copy, agreed: false, cancellationToken);
 
-        (CrewAnswer Answer, MetaconcertException? Held)[] finished = await Task.WhenAll(waiting.Select(member => OneAsync(key, member, cancellationToken)));
+        (CrewAnswer Answer, MetaconcertException? Held)[] finished;
+        try
+        {
+            finished = await Task.WhenAll(waiting.Select(member => OneAsync(key, member, cancellationToken)));
+        }
+        finally
+        {
+            if (inCopy)
+                await LeaveAsync(copy);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
-        // A run may wait days for its next answer, and a branch a member checked out would be the person's to wait for.
-        if (waiting.Any(WorksInTheCopy))
-            await context.Tree.DetachAsync(cancellationToken);
 
         MetaconcertException[] held = [.. finished.Select(one => one.Held).OfType<MetaconcertException>()];
         if (held.Length > 0)
@@ -41,18 +54,84 @@ internal sealed class DiagnosisCrew(DiagnosisContext context, MemberRunner runne
         return answers;
     }
 
+    /// <summary>
+    /// Puts the copy as the step needs it. Where that would lose something it throws <see cref="CopyHeldException"/>, unless that
+    /// was agreed; a commit on no branch is put on one first.
+    /// </summary>
+    public async Task ReadyAsync(CopyAt copy, bool agreed, CancellationToken cancellationToken)
+    {
+        LooseWork held = await context.Tree.AtRiskAsync(copy.Commit, copy.Tree, cancellationToken);
+        if (!held.Nothing)
+        {
+            if (!agreed && !DiscardChange)
+                throw new CopyHeldException(held);
+
+            if (held.Commit is { } loose)
+            {
+                string branch = await context.Tree.KeepAsync(context.Folder.Id, loose, cancellationToken);
+                Note($"a commit made in the copy was put on {branch} before the copy was put back");
+            }
+
+            if (!agreed && held.Files > 0)
+                Note($"dropped from the copy, by --discard-change: {LooseWork.Few(held.Names ?? [])}");
+            DiscardChange = false;
+        }
+
+        await context.Tree.RestoreAsync(copy.Commit, copy.Tree, cancellationToken);
+    }
+
+    private void Note(string what)
+    {
+        progress(what);
+        Notes.Add(what);
+    }
+
+    // With no token, so that it happens before a cancel is honoured: a branch a member took would stay taken, and what it left behind
+    // would look like somebody's work. Only the attack is undone: what it wrote would be mixed into the change.
+    private async Task LeaveAsync(CopyAt copy)
+    {
+        try
+        {
+            if (copy.Kept)
+                await context.Tree.DetachAsync(CancellationToken.None);
+            else if (copy.Tree is null)
+                await context.Tree.LeaveAsync(copy.Commit, CancellationToken.None);
+            else
+                await context.Tree.RestoreAsync(copy.Commit, copy.Tree, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is MetaconcertException or IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            progress($"the copy could not be put back: {ex.Message}");
+        }
+    }
+
     private bool WorksInTheCopy(MemberFile member)
     {
         return member.Tools.Any(codeTools.Contains) && !member.Receives.Any(name => context.Folder.Pieces.FindFile(name) is not null);
+    }
+
+    // Nothing of what it receives is in this run, and the run can do without all of it: its message would be empty.
+    private bool HasSomething(MemberFile member)
+    {
+        PieceStore pieces = context.Folder.Pieces;
+        return member.Receives.Any(name => pieces.Find(name) is not null || pieces.FindFile(name) is not null)
+            || member.Receives.Except(DiagnosisRoster.MayBeAbsent(), StringComparer.Ordinal).Any();
     }
 
     private async Task<(CrewAnswer, MetaconcertException?)> OneAsync(string key, MemberFile member, CancellationToken cancellationToken)
     {
         try
         {
+            if (!HasSomething(member))
+            {
+                string without = member.Receives.Length == 0 ? "it receives nothing" : $"this run has no {string.Join(" and no ", member.Receives)}";
+                progress($"{member.Name}: not started: {without}");
+                return (new CrewAnswer(member, Result: null, $"{member.Name} was not started: {without}", RunStatus.Failed, NotStarted: true), null);
+            }
+
             progress($"{member.Name}: started");
             string? workingDirectory = WorksInTheCopy(member) ? context.Tree.Path : null;
-            MemberAnswer answer = await runner.RunAsync(member, context.Roster.MayBeAbsent(), workingDirectory, cancellationToken);
+            MemberAnswer answer = await runner.RunAsync(member, DiagnosisRoster.MayBeAbsent(), workingDirectory, cancellationToken);
             if (!answer.Succeeded)
             {
                 // One that the signal stopped has not failed.

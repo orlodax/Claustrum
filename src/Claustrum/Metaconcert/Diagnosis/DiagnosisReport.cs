@@ -7,7 +7,8 @@ namespace Claustrum.Metaconcert;
 // Nothing here is a member's summary of another: each piece is shown as its author wrote it.
 internal static class DiagnosisReport
 {
-    public static string Write(DiagnosisContext context, DiagnosisState state, string? ledgerRefusal, string? left)
+    // `left`: what is in the copy and on no branch. `ignored`: what git ignores there, which no branch can hold.
+    public static string Write(DiagnosisContext context, DiagnosisState state, string? ledgerRefusal, string? left, string[] ignored)
     {
         PieceStore pieces = context.Folder.Pieces;
         bool done = state.Ended == DiagnosisState.Reconciled;
@@ -18,15 +19,17 @@ internal static class DiagnosisReport
         if (state.Chosen is not null)
         {
             Hypothesis chosen = DiagnosisSteps.Chosen(state);
-            text.Append($"\nThe hypothesis: {DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses)}\n");
+            text.Append($"\nThe hypothesis: {TextBlocks.Hanging(DiagnosisText.Plain(chosen.Statement, chosen.Member, state.Hypotheses))}\n");
             text.Append($"Evidence for it: {DiagnosisText.Evidence(state)}.\n");
+            if (DiagnosisText.Standing(state) is { } seen)
+                text.Append($"What was seen:\n{DiagnosisText.Observation(context, seen)}\n");
         }
 
         Piece("What the change was to meet", pieces.Find("acceptance-criteria"));
         Piece("What the attack found", pieces.Find("findings"));
         Piece("Criteria the builder says it did not meet", Saying(Unmet(context, state.Round)));
         Piece("How the map differed from the code, by the builder, shown to no member", Saying(pieces.Held().GetValueOrDefault("model-delta")));
-        Change(text, context, state, left);
+        Change(text, context, state, left, ignored);
 
         text.Append($"\nWho was right: {DiagnosisVerdict.Of(state, pieces.Held().ContainsKey("hunch"))}\n");
         DiagnosisText.Listed(text, "\nNot as planned", [.. state.Defects.Select(defect => $"- {defect}")]);
@@ -52,8 +55,8 @@ internal static class DiagnosisReport
     // A section that says "none" is not shown as one that says something.
     private static string? Saying(string? section) => SectionSays.Something(section) ? section : null;
 
-    // Where the change is, and `left`: what is in the copy and on no branch.
-    private static void Change(StringBuilder text, DiagnosisContext context, DiagnosisState state, string? left)
+    // Where the change is, and what else the copy holds that would go with it.
+    private static void Change(StringBuilder text, DiagnosisContext context, DiagnosisState state, string? left, string[] ignored)
     {
         string copy = context.Tree.Path;
         if (state.Commit is { } commit)
@@ -74,7 +77,14 @@ internal static class DiagnosisReport
             text.Append("Commit it there, and `forget` puts that commit on a branch; `forget --discard-change` loses it.\n");
         }
         else
-            text.Append("\nNo change was made.\n");
+        {
+            text.Append(state.Round > 1 && !state.Built ? "\nNo change is kept: what was built on the map that was drawn again was dropped.\n"
+                : ignored.Length > 0 ? "\nNothing git tracks was changed.\n"
+                : "\nNo change was made.\n");
+        }
+
+        if (ignored.Length > 0)
+            text.Append($"The copy in {copy} holds what git ignores, on no branch: {LooseWork.Few(ignored)}. `forget` deletes it.\n");
 
         foreach (string aside in context.Tree.SetAsideCopies())
             text.Append($"An earlier copy that git could not read is kept in {aside}\n");

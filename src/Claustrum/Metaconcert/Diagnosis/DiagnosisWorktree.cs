@@ -12,6 +12,7 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
 {
     // A diff longer than this is cut and says so: the reader has the files themselves.
     private const int LongestDiff = 200_000;
+    private const string KnownFile = "claustrum-known";
 
     private const string SetAsideMark = ".aside-";
 
@@ -22,11 +23,20 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
 
     public string Path => path;
 
+    /// <summary>The run whose record names each git run here while it runs; null where there is none yet.</summary>
+    public RunFolder? Folder { get; init; }
+
     // Resolved: what a member may not open is written as rules on these paths, and a link on the way would walk round them.
+    public static string FolderFor(IPlatform platform, string run)
+    {
+        return System.IO.Path.Combine(SyncRoot.Resolve(System.IO.Path.GetFullPath(JobDirectory.ResolveHome(platform))), "checkouts", run);
+    }
+
     public static string PathFor(IPlatform platform, string run, string repository)
     {
-        return System.IO.Path.Combine(
-            SyncRoot.Resolve(System.IO.Path.GetFullPath(JobDirectory.ResolveHome(platform))), "checkouts", run, System.IO.Path.GetFileName(repository));
+        // A repository at the root of a drive has no name. With none the copy would be the run's folder, and its parent everybody's.
+        string name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(repository));
+        return System.IO.Path.Combine(FolderFor(platform, run), name.Length == 0 ? "repository" : name);
     }
 
     /// <summary>The checkout <paramref name="folder"/> is in: its top, the commit it is on and that commit's subject.</summary>
@@ -76,21 +86,33 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
             throw new MetaconcertException($"{repository} cannot be reached, or no longer has commit {baseCommit[..Math.Min(12, baseCommit.Length)]}");
     }
 
+    /// <summary>Makes the copy if it is not there, and its files that commit's, whatever a member left in it, ignored files apart.</summary>
+    public async Task EnsureAsync(string commit, CancellationToken cancellationToken)
+    {
+        // Twice -f: a repository a member made inside the copy goes too, or it would pass for somebody's work for ever.
+        await ResetAsync(commit, ["-f", "-f"], cancellationToken);
+        await RememberAsync(cancellationToken);
+    }
+
     /// <summary>
-    /// Makes the copy if it is not there. With <paramref name="resetTo"/> its files are that commit's, whatever a member left in it;
-    /// with null they stay as they are, which is what holds a change that is on no branch.
+    /// For members that are done and had nothing to change: HEAD is <paramref name="commit"/> and no branch, and their files stay, for
+    /// the person to look at, and are not taken for anybody's work.
     /// </summary>
-    public async Task EnsureAsync(string? resetTo, CancellationToken cancellationToken)
+    public async Task LeaveAsync(string commit, CancellationToken cancellationToken)
     {
         if (!await IsOursAsync(cancellationToken))
-            await AddAsync(resetTo ?? baseCommit, cancellationToken);
-        if (resetTo is null)
             return;
 
-        // Detached first: a member may have left HEAD on a branch of the person's, which `reset` would move.
-        await PointHeadAsync(resetTo, cancellationToken);
-        await MustAsync(path, ["reset", "-q", "--hard", resetTo], repositoryCode, cancellationToken);
-        await MustAsync(path, ["clean", "-q", "-f", "-d"], repositoryCode, cancellationToken);
+        await PointHeadAsync(commit, cancellationToken);
+        try
+        {
+            await RememberAsync(cancellationToken);
+        }
+        catch (MetaconcertException)
+        {
+            // What cannot be recorded goes now, or it would be refused later as somebody's work (a repository with no commit).
+            await EnsureAsync(commit, cancellationToken);
+        }
     }
 
     /// <summary>Lets go of a branch a member checked out in the copy, so that the person can switch to it. No file changes.</summary>
@@ -107,9 +129,76 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
     public async Task<string> DiffAsync(CancellationToken cancellationToken)
     {
         await MustAsync(path, ["add", "-A"], repositoryCode, cancellationToken);
-        string diff = await MustAsync(
-            path, ["-c", "core.quotepath=false", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv", baseCommit], repositoryCode, cancellationToken);
-        return diff.Length <= LongestDiff ? diff : $"{diff[..LongestDiff]}\n[cut here: the first {LongestDiff} of {diff.Length} characters of the diff; read the files]\n";
+        return await DiffOfAsync(["--cached", baseCommit], cancellationToken);
+    }
+
+    /// <summary>What <paramref name="commit"/> changes on the base commit, whatever else the files of the copy hold.</summary>
+    public Task<string> DiffAsync(string commit, CancellationToken cancellationToken) => DiffOfAsync([baseCommit, commit], cancellationToken);
+
+    /// <summary>The copy's files as one tree, new ones included and ignored ones not. Neither the files nor the copy's index change.</summary>
+    public async Task<string> SnapshotAsync(CancellationToken cancellationToken)
+    {
+        string own = await OwnGitDirAsync(cancellationToken);
+        string index = System.IO.Path.Combine(own, "index");
+        string aside = System.IO.Path.Combine(own, $"snapshot-{Guid.NewGuid():N}");
+        try
+        {
+            if (File.Exists(index))
+            {
+                File.Copy(index, aside);
+                // git tells a file changed within the second of the index's own time by reading it: the copy must be no younger.
+                File.SetLastWriteTimeUtc(aside, File.GetLastWriteTimeUtc(index));
+            }
+
+            await DiagnosisGit.MustAsync(platform, path, ["add", "-A"], repositoryCode, cancellationToken, Folder, aside);
+            return (await DiagnosisGit.MustAsync(platform, path, ["write-tree"], gitTimeout, cancellationToken, Folder, aside)).Trim();
+        }
+        finally
+        {
+            File.Delete(aside);
+        }
+    }
+
+    /// <summary>
+    /// Makes the copy hold <paramref name="commit"/>, and the files of <paramref name="tree"/> where that is given. Whatever else it
+    /// held is gone, ignored files apart: ask <see cref="AtRiskAsync"/> first.
+    /// </summary>
+    public async Task RestoreAsync(string commit, string? tree, CancellationToken cancellationToken)
+    {
+        if (tree is null)
+        {
+            await EnsureAsync(commit, cancellationToken);
+            return;
+        }
+
+        // Once -f: a repository inside the copy may be part of the builder's change, and in no commit.
+        await ResetAsync(commit, ["-f"], cancellationToken);
+        await MustAsync(path, ["read-tree", "--reset", "-u", tree], repositoryCode, cancellationToken);
+        // Twice now: the tree's own repositories are in the index, so what is left untracked is somebody else's.
+        await MustAsync(path, ["clean", "-q", "-f", "-f", "-d"], repositoryCode, cancellationToken);
+        await MustAsync(path, ["reset", "-q"], repositoryCode, cancellationToken);
+    }
+
+    /// <summary>What git ignores in the copy, a folder of such files as one name.</summary>
+    public async Task<string[]> IgnoredAsync(CancellationToken cancellationToken)
+    {
+        if (!await IsOursAsync(cancellationToken))
+            return [];
+
+        string listed = await MustAsync(
+            path, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--no-empty-directory"], repositoryCode,
+            cancellationToken);
+        return listed.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>
+    /// What putting the copy back would lose: files that are neither its commit's nor, where given, <paramref name="tree"/>'s, and a
+    /// commit on no branch other than <paramref name="committed"/>. Nothing where there is no copy of this repository: nothing is
+    /// written over then.
+    /// </summary>
+    public async Task<LooseWork> AtRiskAsync(string? committed, string? tree, CancellationToken cancellationToken)
+    {
+        return await IsOursAsync(cancellationToken) ? await LooseAsync(committed, tree, cancellationToken) : LooseWork.None;
     }
 
     /// <summary>
@@ -121,9 +210,10 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
         (int attached, _, _) = await GitAsync(path, ["symbolic-ref", "-q", "HEAD"], cancellationToken);
         (_, string head, _) = await GitAsync(path, ["rev-parse", "-q", "--verify", "HEAD"], cancellationToken);
         (_, string last, _) = await GitAsync(path, ["log", "-1", "--no-show-signature", "--format=%P%n%B"], cancellationToken);
-        // This same commit, made before an interruption, is nobody's doing; one a member made is.
-        bool again = last.StartsWith($"{baseCommit}\n", StringComparison.Ordinal) && last.Contains(message.Trim(), StringComparison.Ordinal);
-        bool moved = attached == 0 || (head.Trim() != baseCommit && !again);
+        // Made before an interruption, or by the git that claustrum left behind: it is the commit, and a second one would only fail.
+        if (last.StartsWith($"{baseCommit}\n", StringComparison.Ordinal) && last.Contains(message.Trim(), StringComparison.Ordinal))
+            return (head.Trim(), null, false);
+        bool moved = attached == 0 || head.Trim() != baseCommit;
 
         // Detached at the base again, right before the commit, which so lands on no branch at all.
         await PointHeadAsync(baseCommit, cancellationToken);
@@ -131,7 +221,7 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
         if ((await GitAsync(path, ["diff", "--cached", "--quiet", baseCommit], cancellationToken)).Exit == 0)
             return (null, null, moved);
 
-        (int exit, string output, string error) = await DiagnosisGit.RunAsync(platform, path, ["commit", "-q", "-m", message], repositoryCode, cancellationToken);
+        (int exit, string output, string error) = await DiagnosisGit.RunAsync(platform, path, ["commit", "-q", "-m", message], repositoryCode, cancellationToken, Folder);
         if (exit != 0)
         {
             // A hook the person's Ctrl-C stopped is no refusal.
@@ -171,28 +261,46 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
         return (branch, commit);
     }
 
+    /// <summary>Puts a commit found in the copy on a branch of its own, so that going on does not lose it.</summary>
+    public async Task<string> KeepAsync(string run, string commit, CancellationToken cancellationToken)
+    {
+        foreach (string name in KeptNames(run))
+        {
+            (int exit, string at, _) = await GitAsync(repository, ["rev-parse", "-q", "--verify", $"refs/heads/{name}"], cancellationToken);
+            if (exit == 0 && at.Trim() != commit)
+                continue;
+
+            if (exit != 0)
+                await MustAsync(repository, ["branch", name, commit], gitTimeout, cancellationToken);
+            return name;
+        }
+
+        throw new MetaconcertException($"{repository} has branches in the way of every name for a commit kept from the copy ({KeptNames(run)[0]} and on)");
+    }
+
     /// <summary>
     /// What only the copy holds, the commit the run made (<paramref name="committed"/>) apart: that one was put on a branch, and deleting
     /// the branch is the person's business. Throws where the copy cannot be read.
     /// </summary>
-    public async Task<LooseWork> LooseAsync(string? committed, CancellationToken cancellationToken)
+    public Task<LooseWork> LooseAsync(string? committed, CancellationToken cancellationToken) => LooseAsync(committed, tree: null, cancellationToken);
+
+    private async Task<LooseWork> LooseAsync(string? committed, string? tree, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(path) || !Directory.EnumerateFileSystemEntries(path).Any())
             return new LooseWork(0, null);
         if (!await IsOursAsync(cancellationToken))
             throw new MetaconcertException($"{path} cannot be read as a worktree of {repository}");
 
-        string status = await MustAsync(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], repositoryCode, cancellationToken);
-        int files = status.Split('\0', StringSplitOptions.RemoveEmptyEntries).Length;
+        string[] names = await UnexpectedAsync(await ChangedAsync(cancellationToken), tree, cancellationToken);
 
         (int exit, string read, _) = await GitAsync(path, ["rev-parse", "-q", "--verify", "HEAD"], cancellationToken);
         string head = read.Trim();
         if (exit != 0 || head == baseCommit || head == committed)
-            return new LooseWork(files, null);
+            return new LooseWork(names.Length, null, names);
 
         string reached = await MustAsync(
             path, ["for-each-ref", $"--contains={head}", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"], gitTimeout, cancellationToken);
-        return new LooseWork(files, reached.Trim().Length == 0 ? head : null);
+        return new LooseWork(names.Length, reached.Trim().Length == 0 ? head : null, names);
     }
 
     /// <summary>
@@ -204,7 +312,7 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
         if (!await IsOursAsync(cancellationToken))
             return;
 
-        string own = (await MustAsync(path, ["rev-parse", "--absolute-git-dir"], gitTimeout, cancellationToken)).Trim();
+        string own = await OwnGitDirAsync(cancellationToken);
         foreach (string stale in Directory.EnumerateFiles(own, "*.lock"))
             File.Delete(stale);
 
@@ -215,7 +323,8 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
 
         if (await CommonDirAsync(repository, cancellationToken) is { } common)
         {
-            foreach (string stale in BranchNames(run).Select(name => System.IO.Path.Combine(common, "refs", "heads", $"{name}.lock")).Where(File.Exists))
+            string[] ours = [.. BranchNames(run), .. KeptNames(run)];
+            foreach (string stale in ours.Select(name => System.IO.Path.Combine(common, "refs", "heads", $"{name}.lock")).Where(File.Exists))
                 File.Delete(stale);
         }
     }
@@ -241,6 +350,9 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
     }
 
     private static string[] BranchNames(string run) => [$"metaconcert/{run}", $"metaconcert-{run}", $"metaconcert-run-{run}"];
+
+    // For commits found in the copy while the run goes on: the names above are the result's.
+    private static string[] KeptNames(string run) => [$"metaconcert-kept-{run}", .. Enumerable.Range(2, 8).Select(n => $"metaconcert-kept-{run}-{n}")];
 
     // The same name, or one of them a folder of the other. Some file systems tell no case apart, so neither does this.
     private static bool Clash(string name, string other)
@@ -304,13 +416,76 @@ internal sealed class DiagnosisWorktree(IPlatform platform, string repository, s
         return exit == 0 && common.Trim().Length > 0 ? SyncRoot.Resolve(System.IO.Path.GetFullPath(common.Trim(), cwd)) : null;
     }
 
+    private async Task ResetAsync(string commit, string[] force, CancellationToken cancellationToken)
+    {
+        if (!await IsOursAsync(cancellationToken))
+            await AddAsync(commit, cancellationToken);
+
+        // Detached first: a member may have left HEAD on a branch of the person's, which `reset` would move.
+        await PointHeadAsync(commit, cancellationToken);
+        await MustAsync(path, ["reset", "-q", "--hard", commit], repositoryCode, cancellationToken);
+        await MustAsync(path, ["clean", "-q", .. force, "-d"], repositoryCode, cancellationToken);
+    }
+
+    // What differs now is nobody's work: left by members, or shown by a fresh checkout already (line endings, a filter, names that
+    // differ only in case). Kept as one tree, so that what differs from it later is somebody's.
+    private async Task RememberAsync(CancellationToken cancellationToken)
+    {
+        string file = System.IO.Path.Combine(await OwnGitDirAsync(cancellationToken), KnownFile);
+        File.Delete(file);
+        if ((await ChangedAsync(cancellationToken)).Length > 0)
+            File.WriteAllText(file, await SnapshotAsync(cancellationToken));
+    }
+
+    private async Task<string[]> ChangedAsync(CancellationToken cancellationToken)
+    {
+        string status = await MustAsync(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], repositoryCode, cancellationToken);
+        return [.. status.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(entry => entry.Length > 3).Select(entry => entry[3..])];
+    }
+
+    // The names among `changed` that do not hold what `tree` has there, or where none is given, what was remembered.
+    private async Task<string[]> UnexpectedAsync(string[] changed, string? tree, CancellationToken cancellationToken)
+    {
+        if (changed.Length == 0)
+            return changed;
+
+        string known = System.IO.Path.Combine(await OwnGitDirAsync(cancellationToken), KnownFile);
+        if ((tree ?? (File.Exists(known) ? File.ReadAllText(known) : null)) is not { } expected)
+            return changed;
+
+        try
+        {
+            string now = await SnapshotAsync(cancellationToken);
+            string differing = await MustAsync(path, ["diff", "--name-only", "--no-renames", "-z", expected, now], gitTimeout, cancellationToken);
+            HashSet<string> names = [.. differing.Split('\0', StringSplitOptions.RemoveEmptyEntries)];
+            return [.. changed.Where(name => names.Contains(name.TrimEnd('/')))];
+        }
+        catch (MetaconcertException)
+        {
+            // It cannot be told apart, so all of it counts.
+            return changed;
+        }
+    }
+
+    private async Task<string> OwnGitDirAsync(CancellationToken cancellationToken)
+    {
+        return (await MustAsync(path, ["rev-parse", "--absolute-git-dir"], gitTimeout, cancellationToken)).Trim();
+    }
+
+    private async Task<string> DiffOfAsync(string[] what, CancellationToken cancellationToken)
+    {
+        string diff = await MustAsync(
+            path, ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", .. what], repositoryCode, cancellationToken);
+        return diff.Length <= LongestDiff ? diff : $"{diff[..LongestDiff]}\n[cut here: the first {LongestDiff} of {diff.Length} characters of the diff; read the files]\n";
+    }
+
     private Task<(int Exit, string Output, string Error)> GitAsync(string cwd, string[] args, CancellationToken cancellationToken)
     {
-        return DiagnosisGit.RunAsync(platform, cwd, args, gitTimeout, cancellationToken);
+        return DiagnosisGit.RunAsync(platform, cwd, args, gitTimeout, cancellationToken, Folder);
     }
 
     private Task<string> MustAsync(string cwd, string[] args, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        return DiagnosisGit.MustAsync(platform, cwd, args, timeout, cancellationToken);
+        return DiagnosisGit.MustAsync(platform, cwd, args, timeout, cancellationToken, Folder);
     }
 }

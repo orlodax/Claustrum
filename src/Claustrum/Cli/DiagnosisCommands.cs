@@ -13,6 +13,8 @@ internal static class DiagnosisCommands
 {
     private const string Backend = "claude";
 
+    private const string Unseen = "so that it does not show in the process list, which a member that runs commands can read";
+
     public static Command[] Build() => [BuildDiagnosis(), BuildAnswer(), BuildShow(), BuildContinue(), BuildForget()];
 
     private static Command BuildDiagnosis()
@@ -50,28 +52,36 @@ internal static class DiagnosisCommands
         Option<bool> chooseAgain = new("--choose-again") { Description = "Go back to the list of hypotheses." };
         Option<bool> mapAgain = new("--map-again") { Description = "Draw the map again and write new hypotheses." };
         Option<string?> answers = new("--answers") { Description = "Your answers to the open questions." };
-        Option<string?> answersFile = new("--answers-file") { Description = "A file holding your answers to the open questions." };
+        Option<string?> hunchFile = FromFile("--hunch");
+        Option<string?> estimateFile = FromFile("--estimate");
+        Option<string?> testFile = FromFile("--test");
+        Option<string?> sameAsFile = FromFile("--same-as");
+        Option<string?> answersFile = FromFile("--answers");
         Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member from here on." };
 
         Command command = new("answer", "Answer the question a diagnosis waits on, and go on to the next one.")
         {
-            run, pause, go, stop, hunch, estimate, test, sameAs, anotherTest, chooseAgain, mapAgain, answers, answersFile, timeout,
+            run, pause, go, stop, hunch, hunchFile, estimate, estimateFile, test, testFile, sameAs, sameAsFile, anotherTest, chooseAgain, mapAgain,
+            answers, answersFile, timeout,
         };
         command.SetAction(async parseResult =>
         {
             string id = parseResult.GetRequiredValue(run);
+            // Before anything listens for a cancel: a read of stdin blocked here listens on no token.
+            if (new[] { hunchFile, estimateFile, testFile, sameAsFile, answersFile }.Count(option => parseResult.GetValue(option) == "-") > 1)
+                throw new CliUsageException("only one value can come from stdin: give the others in files");
             DiagnosisAnswer answer = new(parseResult.GetRequiredValue(pause))
             {
                 Go = parseResult.GetValue(go),
                 Stop = parseResult.GetValue(stop),
-                Hunch = parseResult.GetValue(hunch),
-                Estimate = parseResult.GetValue(estimate),
-                Test = parseResult.GetValue(test)?.Trim().ToLowerInvariant(),
-                SameAs = parseResult.GetValue(sameAs)?.Trim().ToLowerInvariant(),
+                Hunch = Said(parseResult, hunch, hunchFile),
+                Estimate = Said(parseResult, estimate, estimateFile),
+                Test = Said(parseResult, test, testFile)?.Trim().ToLowerInvariant(),
+                SameAs = Said(parseResult, sameAs, sameAsFile)?.Trim().ToLowerInvariant(),
                 AnotherTest = parseResult.GetValue(anotherTest),
                 ChooseAgain = parseResult.GetValue(chooseAgain),
                 MapAgain = parseResult.GetValue(mapAgain),
-                Answers = Answers(parseResult.GetValue(answers), parseResult.GetValue(answersFile)),
+                Answers = Said(parseResult, answers, answersFile),
             };
             (BackendConfig? backendConfig, int seconds) = Settings(parseResult.GetValue(timeout));
             int? changed = parseResult.GetValue(timeout) is null ? null : seconds;
@@ -84,11 +94,13 @@ internal static class DiagnosisCommands
     {
         Argument<string> run = RunArgument();
         Command command = new("show", "Print the question a diagnosis waits on again, or what it ended with.") { run };
-        command.SetAction(parseResult =>
+        command.SetAction(async parseResult =>
         {
-            DiagnosisOutcome outcome = new DiagnosisPath(AppServices.Platform, AppServices.Runner, backendConfig: null, SafeConsole.Error)
-                .Show(parseResult.GetRequiredValue(run));
-            return Task.FromResult(Print(outcome));
+            DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig: null, SafeConsole.Error);
+            string id = parseResult.GetRequiredValue(run);
+            DiagnosisOutcome outcome = diagnosis.Show(id);
+            string held = await diagnosis.HeldAsync(id) is { } note ? $"\n{note}" : "";
+            return Print(outcome with { Text = outcome.Text + held });
         });
         return command;
     }
@@ -97,16 +109,20 @@ internal static class DiagnosisCommands
     {
         Argument<string> run = RunArgument();
         Option<int?> timeout = new("--timeout") { Description = "Timeout in seconds for each member from here on." };
+        Option<bool> discard = new("--discard-change")
+        {
+            Description = "Let the step drop what is uncommitted in the copy; a commit made there is put on a branch first.",
+        };
         Command command = new("continue", "Go on with a diagnosis that was interrupted or could not get past a step. What finished is not run again.")
         {
-            run, timeout,
+            run, discard, timeout,
         };
         command.SetAction(async parseResult =>
         {
             string id = parseResult.GetRequiredValue(run);
             (BackendConfig? backendConfig, int seconds) = Settings(parseResult.GetValue(timeout));
             int? changed = parseResult.GetValue(timeout) is null ? null : seconds;
-            return await RunAsync(backendConfig, id, (diagnosis, token) => diagnosis.ContinueAsync(id, changed, token));
+            return await RunAsync(backendConfig, id, (diagnosis, token) => diagnosis.ContinueAsync(id, changed, token), parseResult.GetValue(discard));
         });
         return command;
     }
@@ -139,22 +155,34 @@ internal static class DiagnosisCommands
         return (backendConfig, timeout ?? config.Merged.Defaults?.TimeoutSeconds ?? DelegateEngine.DefaultTimeoutSeconds);
     }
 
-    private static string? Answers(string? typed, string? file)
+    private static Option<string?> FromFile(string typed)
     {
-        if (file is null)
-            return typed;
-        if (typed is not null)
-            throw new CliUsageException("give --answers or --answers-file, not both");
+        return new($"{typed}-file") { Description = $"The value of {typed} read from a file, or from stdin for '-', {Unseen}." };
+    }
 
-        string path = Path.GetFullPath(file);
-        return AppServices.Platform.ReadRegularFileText(path, out string? refusal)
-            ?? throw new CliUsageException($"--answers-file {file}: {refusal ?? "it cannot be read"}");
+    // What the person says, typed or from where `--brief-file` would take it.
+    private static string? Said(ParseResult parsed, Option<string?> typed, Option<string?> from)
+    {
+        string? value = parsed.GetValue(typed);
+        if (parsed.GetValue(from) is not { } file)
+            return value;
+        if (value is not null)
+            throw new CliUsageException($"give {typed.Name} or {from.Name}, not both");
+
+        string read = file == "-" ? Console.In.ReadToEnd() : FileText(from.Name, file);
+        return string.IsNullOrWhiteSpace(read) ? throw new CliUsageException($"{from.Name} {file}: it is empty") : read.Trim();
+    }
+
+    private static string FileText(string option, string file)
+    {
+        return AppServices.Platform.ReadRegularFileText(Path.GetFullPath(file), out string? refusal)
+            ?? throw new CliUsageException($"{option} {file}: {refusal ?? "it cannot be read"}");
     }
 
     private static async Task<int> RunAsync(
-        BackendConfig? backendConfig, string? run, Func<DiagnosisPath, CancellationToken, Task<DiagnosisOutcome>> move)
+        BackendConfig? backendConfig, string? run, Func<DiagnosisPath, CancellationToken, Task<DiagnosisOutcome>> move, bool discardChange = false)
     {
-        DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig, SafeConsole.Error);
+        DiagnosisPath diagnosis = new(AppServices.Platform, AppServices.Runner, backendConfig, SafeConsole.Error) { DiscardChange = discardChange };
         string again = run is null ? "" : $"; `claustrum metaconcert continue {run}` goes on";
         using CancelSignalHandler cancel = new($"exit at once{again}");
         try
@@ -164,6 +192,8 @@ internal static class DiagnosisCommands
         catch (OperationCanceledException)
         {
             SafeConsole.Error($"cancelled{again}");
+            if (run is not null && await diagnosis.HeldAsync(run) is { } held)
+                SafeConsole.Error(held.TrimEnd('\n'));
             return ExitCodes.Cancelled;
         }
         finally

@@ -19,7 +19,8 @@ internal sealed record DiagnosisRoster(string Origin, DiagnosisMember[] Members,
         "pre-registered-test", "expected-outcomes", "test-wanted", "replacement-test", "hunch", "human-estimate",
     ];
 
-    // What a member can do without when no member of this run writes it. Not task-signature: a forecaster given none has nothing to match.
+    // What a member can do without. One that is not there when a message is composed will not come: a step whose writer can still be asked
+    // does not pass without it. Not task-signature: a forecaster given none has nothing to match.
     private static readonly string[] dispensable = ["system-map", "acceptance-criteria", "forecast", "observation", "findings", "quarantine", "model-delta"];
 
     private static readonly string[] testOnly = ["pre-registered-test", "expected-outcomes"];
@@ -45,15 +46,17 @@ internal sealed record DiagnosisRoster(string Origin, DiagnosisMember[] Members,
     // What may come of reading the report itself, which says what is suspected.
     private static readonly string[] fromTheReport = ["symptom-brief", "quarantine"];
 
+    // What every run has by the time the phase that reads it comes.
+    private static readonly string[] alwaysThere = ["raw-report", "symptom-brief", "decision", "spec"];
+
     public DiagnosisMember[] In(string phase) => [.. Members.Where(member => member.File.Phase == phase)];
 
     public DiagnosisMember? Find(string name) => Members.FirstOrDefault(member => member.Name == name);
 
-    /// <summary>The names a member may receive and go without in this run.</summary>
-    public string[] MayBeAbsent()
-    {
-        return ["referenced-files", "repo-history", "conventions", "map-check", "test-wanted", .. dispensable.Where(name => !Writes(name))];
-    }
+    // The names a member may receive and go without.
+    private static readonly string[] withoutable = ["referenced-files", "repo-history", "conventions", "map-check", "test-wanted", .. dispensable];
+
+    public static string[] MayBeAbsent() => withoutable;
 
     /// <summary>The parts of the path nobody is there for. Each is reported as missing and none is stood in for.</summary>
     public string[] Missing()
@@ -91,15 +94,35 @@ internal sealed record DiagnosisRoster(string Origin, DiagnosisMember[] Members,
             ? $"it receives {string.Join(", ", unknown)}, which no member writes"
             : null);
 
+        // One the run cannot do without, and may have nothing to send or half of it, would stop the run for good: said at the start.
+        Drop(found, notUsed, member => Indispensable(member.File) ? Unreliable(member.File) : null);
+
         DiagnosisRoster roster = new(library.Origin, [.. found], [.. notUsed]);
         if (!roster.In("intake").Any(member => member.File.Produces.Contains("symptom-brief")))
-            throw new MetaconcertException($"{library.Origin}: no member turns the report into a symptom brief, so no member could be given anything");
+            throw new MetaconcertException($"{library.Origin}: no member turns the report into a symptom brief, so no member could be given anything{Refused(notUsed)}");
         if (!roster.In("hypothesise").Any(member => member.File.Produces.Contains("hypothesis-ranking")))
-            throw new MetaconcertException($"{library.Origin}: no member writes hypotheses, so there would be nothing to choose");
+            throw new MetaconcertException($"{library.Origin}: no member writes hypotheses, so there would be nothing to choose{Refused(notUsed)}");
         return roster;
     }
 
     private static bool IsForDiagnosis(MemberFile member) => member.Domain is "code" or "any";
+
+    private static bool Indispensable(MemberFile member)
+    {
+        return member.Phase == "build" || member.Produces.Contains("symptom-brief") || member.Produces.Contains("hypothesis-ranking");
+    }
+
+    private static string? Unreliable(MemberFile member)
+    {
+        if (!member.Receives.Any(alwaysThere.Contains))
+            return $"it receives none of {string.Join(", ", alwaysThere)}, so it may be given nothing, and the run cannot go on without it";
+
+        return member.Receives.Except([.. alwaysThere, .. withoutable], StringComparer.Ordinal).ToArray() is [_, ..] unsure
+            ? $"it receives {string.Join(", ", unsure)}, which a run may lack, and the run cannot go on without this member"
+            : null;
+    }
+
+    private static string Refused(List<string> notUsed) => notUsed.Count == 0 ? "" : $"\nNot used:\n  {string.Join("\n  ", notUsed)}";
 
     // The repository's own members join, and one that shares a name with a member at hand replaces it (metaconcert's SKILL.md).
     private static void AddFromRepository(IPlatform platform, string repository, List<DiagnosisMember> found, List<string> notUsed)

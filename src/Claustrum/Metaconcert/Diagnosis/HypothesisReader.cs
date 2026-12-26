@@ -40,7 +40,8 @@ internal static partial class HypothesisReader
     private static Hypothesis Of(string member, string code, string remark, string said, List<string> lines)
     {
         (string before, Dictionary<string, string> fields) = Fields(lines);
-        string statement = said.Length > 0 ? said : Unemphasised(before.Split('\n')[0]);
+        // Wrapped or continued, it is one statement up to the first field: cut to its first line it loses its conditions.
+        string statement = Unemphasised(string.Join('\n', before.Split('\n').Prepend(said).Select(line => line.Trim()).Where(line => line.Length > 0)));
         return new Hypothesis(
             0, code, member, statement, Field("mechanism"), Field("predicts"), Field("test"), Field("outcome map"), Field("cost"),
             $"{Field("prior")} {remark}".Trim());
