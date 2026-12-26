@@ -27,6 +27,7 @@
     <!-- A pinned copy of github.com/orlodax/metaconcert's members; COMMIT says which. LogicalName keeps the names equal on both OSes. -->
     <EmbeddedResource Include="..\..\metaconcert\members\*.md" LogicalName="metaconcert/members/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\metaconcert\COMMIT" LogicalName="metaconcert/COMMIT" />
+    <EmbeddedResource Include="..\..\metaconcert\map\*" LogicalName="metaconcert/map/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />

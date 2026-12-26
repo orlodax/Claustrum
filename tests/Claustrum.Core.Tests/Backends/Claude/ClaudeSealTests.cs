@@ -42,6 +42,19 @@ public sealed class ClaudeSealTests
         Assert.Empty(spec.McpServers ?? ["not decided"]);
     }
 
+    // The rule ends at the first bracket and is split at a comma, so those become a pattern for any one character.
+    [Fact]
+    public void AClosedFileIsNamedInARuleThatItsOwnPathCannotEnd()
+    {
+        ResolvedRun run = MakeRun(["Read"]);
+        run = run with { Role = run.Role with { Sealed = new SealedStart(["Read"]) { ClosedFiles = ["/home/u/plan.md", "/x/Odoo (copy), 2/a[1].md"] } } };
+
+        string[] args = backend.Build(run).Args;
+
+        string[] rules = [.. args.Index().Where(arg => arg.Index > 0 && args[arg.Index - 1] == "--disallowedTools").Select(arg => arg.Item)];
+        Assert.Equal(["Read(//home/u/plan.md)", @"Read(//x/Odoo ?copy?? 2/a\[1\].md)"], rules);
+    }
+
     [Fact]
     public void ARoleWithNoToolsIsOfferedNoneInsteadOfTheDefaultSet()
     {

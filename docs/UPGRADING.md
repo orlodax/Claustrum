@@ -1,5 +1,13 @@
 # Upgrading Claustrum
 
+## 0.7.x → Unreleased
+
+- **`claustrum metaconcert reasoning <file>` shows what a piece of reasoning did not consider and where it bends.** For an idea, a plan, a
+  conversation or any text or PDF. [Metaconcert](https://github.com/orlodax/metaconcert)'s members run on `claude`, each seeing only its own
+  part: one gets the problem and is not told an idea exists. It prints the path of a map to open in a browser and a report. `--repo <folder>` lets facts about code be checked there;
+  `--focus`, `--language`, `--not-mine`, `--members`, `--timeout` and `--keep` are in its `--help`. The text is not kept: the map and a receipt
+  that quotes nobody are. Nothing to migrate.
+
 ## 0.6.x → 0.7.0
 
 - **Roles now follow skill instructions in briefs (#165).** Name a skill in your brief to have the role load it

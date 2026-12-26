@@ -35,6 +35,10 @@ internal static class ClaudeSeal
         if (run.Role.Permission.Deny.Length > 0 && seal.Tools.Contains("Bash"))
             args.AddRange(["--disallowedTools", ClaudeBackend.BashDenyRules(run.Role.Permission.Deny)]);
 
+        // One rule stops Read, Grep and Glob alike (measured 2026-12-26). `?` stands for the characters that would end the rule early.
+        foreach (string file in seal.ClosedFiles)
+            args.AddRange(["--disallowedTools", $"Read({string.Concat(ClaudeBackend.RootedPattern(file).Select(c => c is '(' or ')' or ',' ? '?' : c))})"]);
+
         args.Add("--no-session-persistence");
         if (run.BudgetUsd is { } budget)
             args.AddRange(["--max-budget-usd", budget.ToString(CultureInfo.InvariantCulture)]);

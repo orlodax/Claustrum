@@ -48,19 +48,30 @@ internal sealed partial class PieceStore(string folder)
 
     /// <summary>
     /// A piece that is a whole file, copied under the piece's own name: the original's name can say what the text proposes.
+    /// <paramref name="kind"/> is the extension it must have, when what it is does not depend on what it was called.
     /// </summary>
-    public void KeepFile(string name, string path)
+    public void KeepFile(string name, string path, string? kind = null)
     {
-        if (HeldPieces.Contains(PieceName.Checked(name)))
-            throw new MetaconcertException($"{name} goes to no member, so it cannot be a file one reads");
-
+        RefuseHeldFile(name);
         lock (gate)
         {
             // Everything after the last dot of `collected. Rossi sells the shop` is no extension, and would go out with the path.
-            string extension = Path.GetExtension(path) is { } found && Extension().IsMatch(found) ? found : "";
+            string extension = kind ?? (Path.GetExtension(path) is { } found && Extension().IsMatch(found) ? found : "");
             Drop(name);
             Directory.CreateDirectory(files);
             File.Copy(path, Path.Combine(files, name + extension), overwrite: true);
+        }
+    }
+
+    /// <summary>A text a member is to read as a file: what is long, or is material to examine and not a part of its message.</summary>
+    public void KeepAsFile(string name, string text)
+    {
+        lock (gate)
+        {
+            RefuseHeldFile(name);
+            Drop(name);
+            Directory.CreateDirectory(files);
+            AtomicFile.WriteAllText(Path.Combine(files, $"{name}.md"), text);
         }
     }
 
@@ -96,6 +107,12 @@ internal sealed partial class PieceStore(string folder)
             File.Delete(text);
         if (FindFile(name) is { } file)
             File.Delete(file);
+    }
+
+    private static void RefuseHeldFile(string name)
+    {
+        if (HeldPieces.Contains(PieceName.Checked(name)))
+            throw new MetaconcertException($"{name} goes to no member, so it cannot be a file one reads");
     }
 
     private string HomeOf(string name) => HeldPieces.Contains(PieceName.Checked(name)) ? held : routable;

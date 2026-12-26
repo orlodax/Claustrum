@@ -20,6 +20,7 @@ public static class CliRoot
             CoordinateCommand.Build(),
             McpCommand.Build(),
             InitCommand.Build(),
+            MetaconcertCommand.Build(),
         };
 
         Command splash = new("splash", "Show the terminal splash screen.") { Hidden = true };
