@@ -10,4 +10,8 @@ namespace Claustrum.Metaconcert;
 [JsonSerializable(typeof(MapDraft))]
 [JsonSerializable(typeof(MapPageData))]
 [JsonSerializable(typeof(Dictionary<string, MapWords>))]
+[JsonSerializable(typeof(DiagnosisState))]
+[JsonSerializable(typeof(DiagnosisRoster))]
+[JsonSerializable(typeof(DiagnosisAnswer))]
+[JsonSerializable(typeof(MemberResult))]
 internal sealed partial class MetaconcertJsonContext : JsonSerializerContext;

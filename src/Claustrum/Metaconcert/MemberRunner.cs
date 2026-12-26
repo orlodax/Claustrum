@@ -21,6 +21,9 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
     /// <summary>Files no member may open where the person keeps them: the text under examination can lie in the repository a member works in.</summary>
     public string[] ClosedFiles { get; init; } = [];
 
+    /// <summary>The person's leave to send a passage of a held piece. Null on a path that never asks, where such a message is not sent.</summary>
+    public Func<HeldPassage, bool>? Allowed { get; init; }
+
     // workingDirectory is the code a member reads or changes; null puts it in a room with only the files its message names.
     public async Task<MemberAnswer> RunAsync(MemberFile member, string[] mayBeAbsent, string? workingDirectory, CancellationToken cancellationToken)
     {
@@ -60,16 +63,22 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         if (result.DurationSeconds > 0)
             folder.Pieces.Replace(member.Produces, cut.Pieces);
 
-        return new MemberAnswer(receipt, result.FinalMessage, error);
+        return new MemberAnswer(receipt, result.FinalMessage, error, cut.Pieces);
     }
 
     private ComposedMessage Prepare(MemberFile member, string[] mayBeAbsent, string? workingDirectory, string room)
     {
         ComposedMessage message = MessageComposer.Compose(member, folder.Pieces, room, mayBeAbsent);
 
-        string[] leaked = [.. message.Copies.Where(copy => HeldPieces.Contains(copy.Withheld)).Select(copy => $"{copy.Withheld} in {copy.SentIn}")];
-        if (leaked.Length > 0)
-            throw new MetaconcertException($"{member.Name} was not started: its message repeats a passage of {string.Join(", ", leaked)}");
+        HeldPassage[] stopped = [.. message.Copies
+            .Where(copy => HeldPieces.Contains(copy.Withheld))
+            .Select(PassageOf)
+            .Where(passage => Allowed?.Invoke(passage) != true)];
+        if (stopped.Length > 0)
+        {
+            string where = string.Join(", ", stopped.Select(passage => $"{passage.Withheld} in {passage.SentIn}"));
+            throw new MetaconcertException($"{member.Name} was not started: its message repeats a passage of {where}") { Held = stopped };
+        }
 
         // A sealed member reads inside its working directory only, and a private file has no business in the repository.
         if (workingDirectory is not null && message.Files.Count > 0)
@@ -78,6 +87,12 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
         foreach ((string from, string to) in message.Files)
             File.Copy(from, to);
         return message;
+    }
+
+    private HeldPassage PassageOf(CopiedPassage copy)
+    {
+        string sent = folder.Pieces.Find(copy.SentIn) ?? (folder.Pieces.FindFile(copy.SentIn) is { } file ? File.ReadAllText(file) : "");
+        return new HeldPassage(copy.Withheld, copy.SentIn, CopyCheck.Passages(folder.Pieces.Held()[copy.Withheld], sent));
     }
 
     // The level only labels the run for the receipt and the trace: a sealed start takes its tools from the member's list, not from here.

@@ -160,6 +160,9 @@ not a state machine.
 text: readers that cannot see each other say what it did not consider and where its reasoning bends. It prints a report and the path of a map to
 open in a browser. It needs only `claude`, no cast and no role.
 
+`claustrum metaconcert diagnosis bug.md`, run in the repository, diagnoses a bug whose cause is unknown: members that see only the symptoms write
+hypotheses, you choose which to test, one builds the fix on a branch and another attacks it. It stops to ask you, and `metaconcert answer` goes on.
+
 ## Build
 
 .NET 10, NativeAOT single binary (Windows, macOS, Linux; ~3 MB).

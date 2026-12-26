@@ -14,10 +14,16 @@ internal static class MetaconcertCommand
     // The one backend with a sealed start (NOTES.md "A sealed start").
     private const string Backend = "claude";
 
-    public static Command Build() => new("metaconcert", "Show what a piece of reasoning did not consider and where it bends, with readers that cannot see each other.")
+    public static Command Build()
     {
-        BuildReasoning(),
-    };
+        Command command = new("metaconcert", "Metaconcert's members run sealed, each seeing only what its file says: a report on a text, or the diagnosis of a bug.")
+        {
+            BuildReasoning(),
+        };
+        foreach (Command diagnosis in DiagnosisCommands.Build())
+            command.Add(diagnosis);
+        return command;
+    }
 
     private static Command BuildReasoning()
     {
