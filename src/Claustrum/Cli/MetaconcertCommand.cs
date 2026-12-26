@@ -108,7 +108,7 @@ internal static class MetaconcertCommand
 
         // The members are paid by now: a file that cannot be written costs that file and never the report.
         DateTime now = DateTime.Now;
-        string? page = Try("the map", () => MapPage.Save(AppServices.Platform, MapPage.Write(map), now));
+        string? page = Try("the map", () => MapPage.Save(AppServices.Platform, name => MapPage.Write(map, name), now));
         SafeConsole.Out(page ?? "");
         SafeConsole.Out();
         SafeConsole.Out(MapReport.Write(map));

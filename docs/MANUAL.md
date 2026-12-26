@@ -447,6 +447,8 @@ one draws the map. The findings are not weighed or merged by anybody.
   `--agent-name` names in the report. What only the agent said is kept apart from what the person considered.
 - **What stays on disk:** the map in `~/.metaconcert/maps/`, one row in `~/.metaconcert/reasoning.md`, and a receipt that quotes nobody in
   `~/.claustrum/metaconcert/<run>/`. `--keep` keeps that whole folder, the text included. The map quotes the text: it is readable only by you.
+  The browser keeps the marks you put on a map. Its button copies them for an agent, which goes on from there and writes in that row how many
+  findings you had not seen and how many changed something.
   An interrupted run leaves no text either, unless you force it with a second Ctrl-C: it then stays in that folder, for you to delete.
 - A member that fails or cannot be read does not stop the others: the report and the map say which part is missing. "Found nothing" is printed only
   where somebody looked. Exit codes are §3's: an interrupted run is 130 and leaves no map; 1 with a report on stdout means the map could not be saved,

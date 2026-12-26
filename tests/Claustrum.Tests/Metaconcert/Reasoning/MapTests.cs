@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Claustrum.Core.Model;
 using Claustrum.Metaconcert;
 using Claustrum.Tests.Testing;
 
@@ -52,7 +53,7 @@ public sealed partial class MapTests : IDisposable
     {
         FindingSet findings = Findings("(a habit)\nSaid in [U3], claim K2, twice.\n> \"</script><script>alert(1)</script>\" [U3]", "> \"it **is** so\" [A2]");
 
-        string page = MapPage.Write(MapOf(findings, Answer, silent: ["mc-verifier"]));
+        string page = MapPage.Write(MapOf(findings, Answer, silent: ["mc-verifier"]), "m");
 
         Assert.DoesNotContain("__DATA__", page, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>alert(1)", page, StringComparison.Ordinal);
@@ -80,7 +81,7 @@ public sealed partial class MapTests : IDisposable
     [InlineData(true, "Claude's proposal, which the author did not answer")]
     public void OnSomebodyElsesTextThePageDoesNotSayYou(bool notMine, string? expected)
     {
-        string page = MapPage.Write(MapOf(Findings(), Answer, notMine: notMine));
+        string page = MapPage.Write(MapOf(Findings(), Answer, notMine: notMine), "m");
         using JsonDocument data = JsonDocument.Parse(Data().Match(page).Groups["json"].Value);
 
         Assert.Equal(expected, data.RootElement.GetProperty("titles").TryGetProperty("open", out JsonElement open) ? open.GetString() : null);
@@ -100,11 +101,25 @@ public sealed partial class MapTests : IDisposable
     [Fact]
     public void ThePagesScriptFindsEveryNameItUses()
     {
-        string page = MapPage.Write(MapOf(Findings(), Answer));
+        string page = MapPage.Write(MapOf(Findings(), Answer), "m");
         using JsonDocument data = JsonDocument.Parse(Data().Match(page).Groups["json"].Value);
 
         Assert.All(Used().Matches(page[page.IndexOf("const D =", StringComparison.Ordinal)..]).Select(match => match.Groups["name"].Value).Distinct(), name =>
             Assert.True(data.RootElement.TryGetProperty(name, out _), $"map.html reads D.{name}, which the page's data does not have"));
+    }
+
+    // The text the page copies names a row of reasoning.md: a page and a row that disagree would send the person's marks to nobody.
+    [Fact]
+    public void ThePageAndItsRowCarryTheSameName()
+    {
+        ReasoningMap map = MapOf(Findings(), Answer);
+        DateTime now = new(2026, 12, 26, 9, 5, 0, DateTimeKind.Local);
+
+        string path = MapPage.Save(new HomeRedirectPlatform(home), name => MapPage.Write(map, name), now);
+        string row = ReasoningLedger.Row(new ReasoningOutcome(RunStatus.Success, null, map, ["mc-splitter"], Splits: 1), map, isConversation: false, path, now);
+
+        using JsonDocument data = JsonDocument.Parse(Data().Match(File.ReadAllText(path)).Groups["json"].Value);
+        Assert.Contains($"| map {data.RootElement.GetProperty("map").GetString()} |", row, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,10 +128,10 @@ public sealed partial class MapTests : IDisposable
         HomeRedirectPlatform platform = new(home);
         DateTime now = new(2026, 12, 26, 9, 5, 0, DateTimeKind.Local);
 
-        string[] saved = [MapPage.Save(platform, "one", now), MapPage.Save(platform, "two", now)];
+        string[] saved = [MapPage.Save(platform, name => $"one {name}", now), MapPage.Save(platform, name => $"two {name}", now)];
 
         Assert.Equal(["2026-12-26-0905.html", "2026-12-26-0905-2.html"], saved.Select(path => Path.GetFileName(path)));
-        Assert.Equal(["one", "two"], saved.Select(File.ReadAllText));
+        Assert.Equal(["one 2026-12-26-0905", "two 2026-12-26-0905-2"], saved.Select(File.ReadAllText));
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(saved[0]));
     }
@@ -126,7 +141,7 @@ public sealed partial class MapTests : IDisposable
     {
         File.WriteAllText(Path.Combine(home, ".metaconcert"), "a file in the way");
 
-        Assert.ThrowsAny<IOException>(() => MapPage.Save(new HomeRedirectPlatform(home), "one", DateTime.Now));
+        Assert.ThrowsAny<IOException>(() => MapPage.Save(new HomeRedirectPlatform(home), _ => "one", DateTime.Now));
     }
 
     [Theory]
