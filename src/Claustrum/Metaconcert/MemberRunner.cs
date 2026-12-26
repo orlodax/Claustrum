@@ -91,7 +91,7 @@ internal sealed class MemberRunner(Runner runner, RunFolder folder, BackendConfi
             _ => PermissionLevel.ReadOnly,
         };
         return new ResolvedRole(
-            member.Name, member.SystemPrompt, Backend, member.Model, Effort: "", new PermissionPolicy(level, member.RunsCommands ? versionControl : []), Blind: false, HasReport: false,
+            member.Name, member.SystemPrompt, Backend, member.Model, member.Effort, new PermissionPolicy(level, member.RunsCommands ? versionControl : []), Blind: false, HasReport: false,
             RoleSource: "metaconcert", Sealed: new SealedStart(member.Tools) { ClosedFiles = closedFiles });
     }
 }

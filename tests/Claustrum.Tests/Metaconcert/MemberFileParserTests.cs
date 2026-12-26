@@ -12,7 +12,7 @@ public sealed class MemberFileParserTests
         Assert.Equal(
         [
             "mc-adversary", "mc-bias-reader", "mc-builder", "mc-cartographer", "mc-comparer", "mc-critic", "mc-diagnostician", "mc-explorer",
-            "mc-falsify", "mc-historian", "mc-mapper", "mc-observer", "mc-oracle", "mc-splitter", "mc-verifier",
+            "mc-falsify", "mc-historian", "mc-mapper", "mc-observer", "mc-oracle", "mc-ordinary-day", "mc-precedent", "mc-premortem", "mc-signature", "mc-splitter", "mc-verifier",
         ], library.Members.Keys.Order(StringComparer.Ordinal));
         Assert.Matches("^metaconcert [0-9a-f]{40}$", library.Origin);
         Assert.All(library.Members.Values, member => Assert.Contains("## MEMBRANE", member.SystemPrompt, StringComparison.Ordinal));
@@ -34,6 +34,18 @@ public sealed class MemberFileParserTests
 
         Assert.Equal(["OBSERVED", "REPRODUCTION", "ENVIRONMENT", "CONSTRAINTS", "MISSING"], observer.Sections["symptom-brief"]);
         Assert.Equal(["QUARANTINED"], observer.Sections["quarantine"]);
+    }
+
+    [Fact]
+    public void HowHardAMemberThinksIsItsOwnToSay()
+    {
+        string silent = TestMembers.Text();
+        string deep = silent.Replace("model: sonnet\n---", "model: sonnet\neffort: xhigh\n---", StringComparison.Ordinal);
+        string unknown = deep.Replace("xhigh", "enormous", StringComparison.Ordinal);
+
+        Assert.Empty(MemberFileParser.Parse(silent, "x").Effort);
+        Assert.Equal("xhigh", MemberFileParser.Parse(deep, "x").Effort);
+        Assert.Contains("effort 'enormous' is none of", Assert.Throws<MetaconcertException>(() => MemberFileParser.Parse(unknown, "x")).Message, StringComparison.Ordinal);
     }
 
     [Fact]

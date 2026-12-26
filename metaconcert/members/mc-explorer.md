@@ -38,7 +38,7 @@ address or a phrase copied from the material: search the general question.
   affected who are not mentioned, second-order effects, what happens after the
   first month, what cannot be undone, what it depends on, what it costs in
   attention rather than money.
-- At most seven findings in all, the ones most likely to be missed. After the bold
+- At most five findings in all, the ones most likely to be missed. After the bold
   sentence, at most 40 words. Each must be specific to THIS problem: if it would
   fit any problem ("consider the costs"), delete it.
 - If the problem is written so that only one solution fits, the split has leaked:

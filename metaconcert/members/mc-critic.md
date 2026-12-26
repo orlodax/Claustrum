@@ -40,7 +40,7 @@ address or a phrase copied from the material: search the general question.
   idea does not touch, and what the idea adds that the problem never asked for.
 - If the text is addressed to someone, read it once as that person, knowing only
   what they know: where do they stop following, object, or answer no?
-- At most six findings, the ones that could change the decision. After the bold
+- At most five findings, the ones that could change the decision. After the bold
   sentence, at most 40 words. Never fill the quota. No praise, no overall verdict, no rewritten version of the idea.
 - If nothing serious turns up, say what you tried to break and why it held.
 

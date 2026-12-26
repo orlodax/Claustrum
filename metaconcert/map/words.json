@@ -19,6 +19,9 @@
     "missing": {
       "mc-explorer": "Manca una parte: nessuno ha lavorato sul problema senza conoscere l'idea, quindi qualcosa di non considerato può non comparire qui.",
       "mc-critic": "Manca una parte: nessuno ha cercato che cosa deve essere vero perché l'idea regga, né dove si rompe.",
+      "mc-premortem": "Manca una parte: nessuno ha letto il testo intero chiedendosi come può andare male.",
+      "mc-ordinary-day": "Manca una parte: nessuno ha immaginato i giorni qualunque, dopo l'inizio.",
+      "mc-precedent": "Manca una parte: nessuno ha cercato com'è finita per chi ha fatto cose simili.",
       "mc-bias-reader": "Manca una parte: nessuno ha controllato dove il ragionamento si piega.",
       "mc-verifier": "Manca una parte: nessuno ha controllato i fatti.",
       "mc-comparer": "Manca una parte: i rilievi non sono stati confrontati con il testo, che può averne già affrontato qualcuno.",
@@ -61,6 +64,9 @@
     "missing": {
       "mc-explorer": "One part is missing: nobody worked on the problem without knowing the idea, so something not considered may not appear here.",
       "mc-critic": "One part is missing: nobody looked for what must be true for the idea to hold, or for where it breaks.",
+      "mc-premortem": "One part is missing: nobody read the whole text asking how it could go badly.",
+      "mc-ordinary-day": "One part is missing: nobody imagined the ordinary days after the start.",
+      "mc-precedent": "One part is missing: nobody looked up how similar undertakings ended.",
       "mc-bias-reader": "One part is missing: nobody checked where the reasoning bends.",
       "mc-verifier": "One part is missing: nobody checked the facts.",
       "mc-comparer": "One part is missing: the findings were not compared with the text, which may already deal with some of them.",

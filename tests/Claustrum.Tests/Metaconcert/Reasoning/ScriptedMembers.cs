@@ -60,6 +60,37 @@ internal sealed class ScriptedMembers : IBackend
             C1
             """,
         ],
+        ["mc-precedent"] =
+        [
+            """
+            ### PRECEDENTS
+            **N1. Evening openings fade after one season** - they did in [a coastal town](https://example.org/evenings), with one librarian too.
+            ### FIRST
+            N1
+            """,
+        ],
+        ["mc-premortem"] =
+        [
+            """
+            ### WALK
+            - One librarian - the librarian - works every late evening alone.
+            ### WENT WRONG
+            **P1. The librarian works every evening alone** - no relief is named, so the first illness closes the door.
+            ### FIRST
+            P1
+            """,
+        ],
+        ["mc-ordinary-day"] =
+        [
+            """
+            ### DAYS
+            1. They read at home.
+            ### SILENT
+            **D1. Nobody knows whom to call when the heating fails** - the parents on duty send everybody home.
+            ### FIRST
+            D1
+            """,
+        ],
         ["mc-bias-reader"] =
         [
             """
@@ -93,6 +124,15 @@ internal sealed class ScriptedMembers : IBackend
 
             #### C2 absent
             Searched: loans
+
+            #### P1 absent
+            Searched: relief
+
+            #### D1 absent
+            Searched: heating
+
+            #### N1 covered human
+            > "we will count again in spring" [U4]
             """,
         ],
         ["mc-mapper"] =
@@ -111,7 +151,8 @@ internal sealed class ScriptedMembers : IBackend
                 "E1": {"name": "A shop instead", "step": "s1"}, "E2": {"name": "Is it the hours?", "step": "s1"},
                 "E3": {"name": "The school decides", "step": "s2"}, "C1": {"name": "Parents every week?", "step": "s2"},
                 "C2": {"name": "Full room, no loans", "step": "s2"}, "B1": {"name": "One evening is not a habit", "step": "s2"},
-                "V1": {"name": "A permit after all", "step": "s2"}
+                "V1": {"name": "A permit after all", "step": "s2"}, "P1": {"name": "No relief for the librarian", "step": "s2"},
+                "D1": {"name": "Cold room, nobody to call", "step": "s2"}, "N1": {"name": "It fades after a season", "step": "s2"}
               },
               "same": [["E2", "C2"]]
             }

@@ -50,9 +50,9 @@ touches and the chain does not need.
   "not proven" in the finding stays in the name.
 - **Attach it to one step**: the one that would have to change if the finding is
   right. If no step mentions it, the step where it would come in.
-- **`same`** - pairs of findings from two different readers of the explorer and
-  the critic that make the same point. They could not see each other. Same topic
-  is not same point; an empty list is normal.
+- **`same`** - pairs of findings from two different readers that make the same
+  point. They could not see each other. Same topic is not same point; an empty list
+  is normal.
 
 Everything a person reads is in `language` and speaks to the author as "you", also
 where the file says "he" or "she". Only where PROBLEM says "the author" does it say

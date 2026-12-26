@@ -18,6 +18,9 @@ public sealed record MemberFile(
     string[] Headings,
     Dictionary<string, string[]> Sections)
 {
+    /// <summary>How hard the member thinks, as its frontmatter says; empty leaves the model's own default.</summary>
+    public string Effort { get; init; } = "";
+
     public bool RunsCommands => Tools.Contains("Bash");
 
     public bool Edits => Tools.Contains("Edit") || Tools.Contains("Write");
