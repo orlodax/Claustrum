@@ -16,9 +16,14 @@ internal static partial class CopyCheck
     // How many places of one window are measured. More only make the reported length less exact, never a copy missed.
     private const int PlacesPerWindow = 16;
 
-    // string.Normalize does nothing under InvariantGlobalization, so an accent is dropped however it is written.
-    private const string Accented = "àáâãäåèéêëìíîïòóôõöùúûüýÿçñ";
-    private const string Plain = "aaaaaaeeeeiiiiooooouuuuyycn";
+    // string.Normalize does nothing under InvariantGlobalization, so an accent is dropped however it is written. A plain letter, then its others.
+    private static readonly Dictionary<char, char> plain = new[]
+        {
+            "aàáâãäåāăą", "cçćĉċč", "dď", "eèéêëēĕėęě", "gĝğġģ", "hĥ", "iìíîïĩīĭį", "jĵ", "kķ", "lĺļľ", "nñńņň", "oòóôõöōŏő", "rŕŗř", "sśŝşšș",
+            "tţťț", "uùúûüũūŭůűų", "wŵ", "yýÿŷ", "zźżž",
+        }
+        .SelectMany(letters => letters.Skip(1).Select(accented => (accented, letters[0])))
+        .ToDictionary(pair => pair.accented, pair => pair.Item2);
 
     public static CopiedPassage? Find(string withheldName, string withheld, string sentName, string sent)
     {
@@ -90,10 +95,11 @@ internal static partial class CopyCheck
 
     private static string[] Words(string text) => [.. Word().Matches(text).Select(match => Folded(match.Value))];
 
-    private static string Folded(string word) => string.Concat(Mark().Replace(word, "").ToLowerInvariant().Select(letter =>
-        Accented.IndexOf(letter, StringComparison.Ordinal) is >= 0 and int at ? Plain[at] : letter));
+    private static string Folded(string word) => string.Concat(Mark().Replace(word, "").ToLowerInvariant().Select(letter => plain.GetValueOrDefault(letter, letter)));
 
-    [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]|(?:(?![\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}])[\p{L}\p{N}\p{M}])+")]
+    // A path, an address, a time or an identifier is one word: two texts about the same line of code are not copies of each other.
+    [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]|"
+        + @"(?:(?![\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}])[\p{L}\p{N}\p{M}])+(?:[/\\:.,@=#?&%+~_-]+(?:(?![\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}])[\p{L}\p{N}\p{M}])+)*")]
     private static partial Regex Word();
 
     [GeneratedRegex(@"[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}]")]
@@ -103,9 +109,9 @@ internal static partial class CopyCheck
     private static partial Regex Mark();
 
     // Quotation marks end a sentence too: a quoted hunch is one, whatever is said around it.
-    [GeneratedRegex(@"[\n.;:!?""“”«»()。！？；：「」『』]+")]
+    [GeneratedRegex(@"(?:[.;:!?](?=\s|$)|[\n""“”«»()。！？；：「」『』])+")]
     private static partial Regex Line();
 
-    [GeneratedRegex(@"\n\s*\n|[.;:!?""“”«»()。！？；：「」『』]+")]
+    [GeneratedRegex(@"\n\s*\n|(?:[.;:!?](?=\s|$)|[""“”«»()。！？；：「」『』])+")]
     private static partial Regex Paragraph();
 }

@@ -5,8 +5,9 @@ namespace Claustrum.Metaconcert;
 /// <summary>
 /// A line that starts a section, or looks as if it did. <see cref="Sure"/>: a heading or a bold line of its own that is a declared name. Not
 /// sure: the name with something else around it (<c>**IDEA:** 1. ...</c>, <c>- **IDEA**</c>, <c>IDEA:</c>), or a heading nobody declared.
+/// <see cref="Opening"/> is what a heading says after its name: <c>### CONSTRAINTS: none stated</c>.
 /// </summary>
-internal sealed partial record SectionLine(string Name, bool Sure, bool AtFormatLevel)
+internal sealed partial record SectionLine(string Name, bool Sure, bool AtFormatLevel, string Opening = "")
 {
     // Null for text. NOTES.md "How an answer is cut" lists the spellings and why each is read as it is.
     public static SectionLine? Read(string[] declared, string line)
@@ -19,15 +20,22 @@ internal sealed partial record SectionLine(string Name, bool Sure, bool AtFormat
 
         bool atFormatLevel = FormatLevel().IsMatch(plain);
         (string? name, int length) = DeclaredAt(declared, rest);
-        if (name is null)
+        // `**Status quo**` and `### Claims handling` are other names, not these with something added.
+        if (name is null || LongerName().IsMatch(rest[length..]))
             return atFormatLevel ? new SectionLine(SectionName.Normalise(rest), Sure: false, atFormatLevel) : null;
 
         string lead = parts.Groups["lead"].Value;
         string tail = Tag().Replace(rest[length..], "");
         bool heading = HeadingMark().IsMatch(lead);
-        bool alone = Remark().IsMatch(tail.Trim(' ', '*', '_', '`', '~', ':', '.', '#', '|', '-', '–', '—', '"'));
-        if (heading && alone && !InsideAnother().IsMatch(Tag().Replace(lead, "")))
-            return new SectionLine(name, Sure: true, atFormatLevel);
+        string said = tail.Trim(' ', '*', '_', '`', '~', ':', '.', '#', '|', '-', '–', '—', '"');
+        bool alone = Remark().IsMatch(said);
+        if (heading && !InsideAnother().IsMatch(Tag().Replace(lead, "")))
+        {
+            if (alone)
+                return new SectionLine(name, Sure: true, atFormatLevel);
+            if (lead.Contains('#') && Announcement().IsMatch(tail))
+                return new SectionLine(name, Sure: true, atFormatLevel, said);
+        }
 
         // "Idea: ..." in a sentence's case is prose; "IDEA: ..." is the format's own spelling.
         bool announced = !rest[..length].Any(char.IsLower) && Announcement().IsMatch(tail);
@@ -56,7 +64,8 @@ internal sealed partial record SectionLine(string Name, bool Sure, bool AtFormat
     [GeneratedRegex(@"^(?<lead>(?>(?:<[^<>]*>|[0-9]{1,3}[.)](?= )|[^\p{L}\p{N}])*))(?<rest>.*)$")]
     private static partial Regex Parts();
 
-    [GeneratedRegex(@"^ {0,3}(?:#{1,3} |#{2,3}(?=[^ #]))")]
+    // `# systemctl status` is a command somebody pasted, not a title.
+    [GeneratedRegex(@"^ {0,3}(?:# (?!\p{Ll})|#{2,3} |#{2,3}(?=[^ #]))")]
     private static partial Regex FormatLevel();
 
     [GeneratedRegex(@"#|\*\*|__|<h[1-6][^<>]*>", RegexOptions.IgnoreCase)]
@@ -69,8 +78,12 @@ internal sealed partial record SectionLine(string Name, bool Sure, bool AtFormat
     [GeneratedRegex(@"</?[A-Za-z][^<>]*>")]
     private static partial Regex Tag();
 
-    [GeneratedRegex(@"^(?:\(.*\))?$")]
+    // `(withheld from everyone)` or `[inferred]`.
+    [GeneratedRegex(@"^(?:\(.*\)|\[.*\])?$")]
     private static partial Regex Remark();
+
+    [GeneratedRegex(@"^ +\p{L}")]
+    private static partial Regex LongerName();
 
     [GeneratedRegex(@"^[ *_`]*[:\-–—]")]
     private static partial Regex Announcement();

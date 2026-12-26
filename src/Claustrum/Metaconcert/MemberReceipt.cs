@@ -16,5 +16,6 @@ internal sealed record MemberReceipt(
     string[] Produced,
     string[] Missing,
     int UnroutedSections,
+    string[] CutShort,
     double DurationSeconds,
     decimal? CostUsd);

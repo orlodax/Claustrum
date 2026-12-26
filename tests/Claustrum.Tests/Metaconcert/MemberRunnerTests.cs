@@ -146,7 +146,13 @@ public sealed class MemberRunnerTests : IDisposable
 
         await RunnerOn(new AnsweringBackend("x", isError: true)).RunAsync(TestMembers.Dividing(), [], workingDirectory: null, Cancellation);
         Assert.Null(folder.Pieces.Find("problem"));
-        Assert.Equal(3, (await File.ReadAllLinesAsync(folder.Receipts, Cancellation)).Length);
+
+        // One that never started has no answer to put in its place: what is there stays.
+        folder.Pieces.Keep("problem", "kept");
+        MemberAnswer absent = await RunnerOn(FakeBackend.RepliesOk("another", 0m)).RunAsync(TestMembers.Dividing(), [], workingDirectory: null, Cancellation);
+        Assert.False(absent.Succeeded);
+        Assert.Equal("kept", folder.Pieces.Find("problem"));
+        Assert.Equal(4, (await File.ReadAllLinesAsync(folder.Receipts, Cancellation)).Length);
     }
 
     [Fact]

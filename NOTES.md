@@ -7673,7 +7673,8 @@ outside it and one to `.claude/settings.json` were refused.
 tool beyond the seal, an MCP server, a plugin that is not built in, a memory folder or a directory beside its own. A run proves nothing,
 and fails as well, when that line is absent, leaves one of those lists out, or comes from a claude older than 2.1.358: someone with no
 plugins and memory switched off would look sealed under a version that ignored every flag. It cannot see an instruction file directly: a
-CLAUDE.md is not listed there, so the plugins and the memory folder stand in for "safe mode was on".
+CLAUDE.md is not listed there, so the plugins and the memory folder stand in for "safe mode was on". The `agents` and `skills` it lists are not
+compared: sealed, 2.1.358 still lists its built-in ones, and without the tools that start them they do nothing.
 
 **What a seal does not cover.**
 - *The email address.* Claude Code tells every session the signed-in account's address, sealed or not, with an instruction not to pass
@@ -7707,9 +7708,11 @@ that leaving out takes no discipline:
   `never` list goes on the receipt, because two pieces cut from one source may share a fact ("forty people a week find the shop closed"
   was in both the problem and the claims of the first live run). Eight words in a row count, wherever lines, sentences and accents break.
   Held pieces are compared with the files sent too; `never` texts are not, since the pieces are cut from the source and it would match
-  them all. A member that produces a held piece is not stopped by it: its input still holds the passage. The check finds no paraphrase,
-  reads a PDF or an image as noise, and counts a whole Thai or Khmer phrase as one word.
-- `PieceStore` replaces everything a member produces when that member answers again, and leaves none of it when the second run fails: half
+  them all. A member that produces a held piece is not stopped by it: its input still holds the passage. A path, an address or a time is
+  one word, or two texts about the same line of code would be copies; an error message of eight words quoted in both the brief and the
+  quarantine still stops the next member, and the command must let the person look and go on. The check finds no paraphrase, reads a PDF or
+  an image as noise, folds the accents of the Latin alphabets only, and counts a whole Thai or Khmer phrase as one word.
+- `PieceStore` replaces everything a member produces when that member runs again, and leaves none of it when the second run fails: half
   of one split and half of another would reach a reader with nothing on its receipt. Filing and composing take one gate, so members that
   run side by side see one answer or the other.
 - The marks around the pieces grow (`<problem-2>`) when a piece holds one of the contract's names as a tag, as a code fence grows.
@@ -7730,19 +7733,23 @@ it, and both runs were a success. So a line is now one of three things (`Section
 
 | The line | Read as |
 |---|---|
-| a heading of any level, a bold line or an `<h3>` that is a declared name, numbered or with a remark in parentheses | the start of that section |
-| a declared name with something else: `**IDEA:** 1. x`, `IDEA: x`, `- **IDEA**`, `> ### IDEA`, `### IDEA - the proposal`; an undeclared heading of level 1-3 | nobody's text until the next sure start |
-| `Idea: a word for`, `#42 is open`, an undeclared heading of level 4 or below | text |
+| a heading of any level, a bold line or an `<h3>` that is a declared name, numbered or with a remark in brackets; a heading that goes on after a colon or a dash (`### CONSTRAINTS: none stated`) | the start of that section |
+| a declared name with something else: `**IDEA:** 1. x`, `IDEA: x`, `- **IDEA**`, `> ### IDEA`; an undeclared heading of level 1-3 | nobody's text until the next sure start |
+| another name that only begins like one (`**Status quo**`), `Idea: a word for`, `#42 is open`, `# systemctl status`, an undeclared heading of level 4 or below | text |
 
-Two exceptions keep ordinary talk from losing text: a name whose section belongs to the same piece (`- **Environment**: production` under
-OBSERVED), and one whose section is already written (`IDEA: no` under CHANGED), unless that section is a held one.
+Exceptions, so that ordinary talk loses no text: a name whose section belongs to the same piece (`- **Environment**: production` under
+OBSERVED); one whose section is written already, when the format puts it earlier (`**IDEA**: no` under CHANGED); and everything but a sure start
+inside a held section, which goes to no member anyway and must be whole for the comparison. A piece that did lose its end to an unclear line is
+named in the receipt's `cut_short`: the answer still counts, and the run that asked for it decides whether to ask again.
 
 Refused whole, with the reason and the cost on the receipt, because the structure itself is in doubt:
-- a section written twice;
+- a section written twice, or an earlier one started inside a held one;
+- a held section announced by an unclear line;
 - a code block left open, or a sure heading inside one: either a quotation or fences that are not where they seem. Fences follow CommonMark,
   list items and quotations included, and a line that opens with inline code is not one;
-- a piece with no section although a later one is there: its text is under a heading nobody recognised, so in the section above. For a held
-  piece any other section is enough. Pieces missing at the end are only reported (`NO IDEA` ends the splitter's answer, `CHANGED` is
-  written for a second split only), so a path must look at `Missing` before it starts a reader that relies on the split.
+- a gap: a piece with no section although a later one is there, when the section above the gap has more than one line, since the text may be in
+  it under a heading nobody recognised. A held piece is looked for in every section, and an empty one counts as missing. Pieces missing at the
+  end are only reported (`NO IDEA` ends the splitter's answer, `CHANGED` is written for a second split only), so a path must look at `Missing`
+  before it starts a reader that relies on the split.
 
 What it cannot see is a member that writes the idea inside the problem in plain prose. That is the splitter's own LEAK CHECK, and a judgement.
