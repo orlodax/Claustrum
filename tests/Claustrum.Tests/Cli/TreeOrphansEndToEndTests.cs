@@ -80,6 +80,22 @@ public sealed class TreeOrphansEndToEndTests : IDisposable
         await AssertCancelledForTheEndedRootAsync(child);
     }
 
+    // A backend that does not exit once its session is over must not outlive its tree: nobody could cancel it any more.
+    [Fact]
+    public async Task AWaitingChildWhoseBackendLingersIsKilledAfterTheGraceAndKeepsItsQuestionAsync()
+    {
+        fixture.Repo.Script(new FakeClaudeScript { Turns = [new FakeClaudeTurn("hold on", LingerSeconds: 60)] });
+        string root = fixture.MintRoot();
+        string child = await StartChildAsync(root);
+        await fixture.WaitForQuestionAsync(child);
+
+        fixture.WriteRootReceipt(root);
+
+        await fixture.WaitForResultAsync(child, cancelWithin);
+        Assert.Equal("needs_input", fixture.ResultStatus(child));
+        await fixture.WaitForHostGoneAsync(child);
+    }
+
     [Fact]
     public async Task AHostStartedUnderARootThatIsAlreadyGoneEndsAtOnceAsync()
     {

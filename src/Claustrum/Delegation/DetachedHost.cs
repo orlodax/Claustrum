@@ -26,6 +26,9 @@ internal static class DetachedHost
     // How long the Notice is given to reach conversation.jsonl before the cancel (the session reads its inbox every 500 ms).
     private static readonly TimeSpan noticeWait = TimeSpan.FromSeconds(3);
 
+    // How long a backend may take to exit once its session is over, before a host whose tree has ended kills it.
+    private static readonly TimeSpan lingerGrace = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Runs the job to its receipt. Never throws for a failed job: whatever stops it before Runner writes result.json is written
     /// as a `failed` receipt here, because a waiter polls for that file and a job left `pending` is waited on for ever.
@@ -97,7 +100,14 @@ internal static class DetachedHost
                 if (tree is not null && poll % RootCheckEveryPolls == 0 && tree.HasEnded())
                 {
                     if (!tree.EndedWithReceipt() || !await StoppedOnQuestionAsync(running.Job, stop))
+                    {
                         await CancelForEndedRootAsync(running.Job, cancel, stop);
+                        return;
+                    }
+
+                    // The question is recorded and stays the outcome (LiveSession.ReportDelivered); this only kills a backend that will not exit.
+                    await Task.Delay(lingerGrace, stop);
+                    await cancel.CancelAsync();
                     return;
                 }
 

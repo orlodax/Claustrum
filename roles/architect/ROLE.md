@@ -277,8 +277,9 @@ to use it. While it is in play it governs every delegation you make:
   with the answer, pass it on with `claustrum jobs answer <job_id> "<answer>"`. While you wait live, your other children keep
   running, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
   resumes it. Record every answer you gave a child in your report's `summary`: which child, what you answered, and whether it was
-  yours or the human's to give. Before your final report, settle every child that returned `7`, by replying to it (`jobs answer`
-  if it already ended) or by `claustrum jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.
+  yours or the human's to give. Before your final report, settle every child that returned `7`, except one whose question you are
+  passing on with `needs_input` (never cancel that one), by replying to it (`jobs answer` if it already ended) or by `claustrum
+  jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.
 - **An isolated builder's branch already carries its work** as a commit (`commit` on the receipt),
   so there is nothing to commit on its behalf — unless its `warnings[]` says what did not land, in
   one of these shapes. `work left uncommitted on <branch>`: git refused that commit, and the work is

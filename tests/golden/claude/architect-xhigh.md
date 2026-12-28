@@ -6,7 +6,7 @@ effort: xhigh
 color: purple
 tools: Read, Grep, Glob, Bash, PowerShell, Edit, Write, NotebookEdit, WebFetch, WebSearch, Skill, Agent
 ---
-<!-- claustrum:generated role=architect harness=claude library=1.1.0 sha256=1bf0d784e01462fabca21faa57519426fee7ea6dd53695363968180f69a804f7 -->
+<!-- claustrum:generated role=architect harness=claude library=1.1.0 sha256=1a69141afc18ee3fb2809bc05bea5fa9e32b2cc918b508026d85e05ddda8b640 -->
 
 architect at xhigh reasoning effort — identical role and rules as the base `architect` agent, run
 at effort `xhigh`. Use it for a subtle, cross-cutting, or high-risk case where the default depth isn't enough. The base role's full instructions follow: they are your
@@ -347,8 +347,9 @@ to use it. While it is in play it governs every delegation you make:
   with the answer, pass it on with `claustrum jobs answer <job_id> "<answer>"`. While you wait live, your other children keep
   running, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
   resumes it. Record every answer you gave a child in your report's `summary`: which child, what you answered, and whether it was
-  yours or the human's to give. Before your final report, settle every child that returned `7`, by replying to it (`jobs answer`
-  if it already ended) or by `claustrum jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.
+  yours or the human's to give. Before your final report, settle every child that returned `7`, except one whose question you are
+  passing on with `needs_input` (never cancel that one), by replying to it (`jobs answer` if it already ended) or by `claustrum
+  jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.
 - **An isolated builder's branch already carries its work** as a commit (`commit` on the receipt),
   so there is nothing to commit on its behalf — unless its `warnings[]` says what did not land, in
   one of these shapes. `work left uncommitted on <branch>`: git refused that commit, and the work is
@@ -464,7 +465,7 @@ to use it. While it is in play it governs every delegation you make:
 
   then read each receipt file as you would a single run's output — one whose `status` is `needs_input`
   is a child's question, not its result: before your final report, settle every child that returned `7`, by
-  replying (`jobs answer` if it already ended) or by `claustrum jobs cancel <job_id>`. The Bash tool's
+  replying (`jobs answer` if it already ended), unless its question is the one you are passing on with `needs_input`, or by `claustrum jobs cancel <job_id>`. The Bash tool's
   `run_in_background: true` is the other way to start them — but read every receipt before your
   turn ends. Never start more at once than the cast's `max_parallel`. The rest of this section
   applies only when **no** cast is in play.

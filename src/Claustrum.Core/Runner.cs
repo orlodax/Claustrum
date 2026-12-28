@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Claustrum.Core.Backends;
 using Claustrum.Core.Config;
 using Claustrum.Core.Git;
+using Claustrum.Core.IO;
 using Claustrum.Core.Jobs;
 using Claustrum.Core.Json;
 using Claustrum.Core.Live;
@@ -540,7 +541,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         return new AskedForInput(RunStatus.NeedsInput, questions, questions.Length == 0 ? ["report says needs_input but carries no readable questions: answer with free text"] : []);
     }
 
-    [GeneratedRegex("\"status\"\\s*:\\s*\"needs_input\"")]
+    // Only the report's own status, the first field of the shape every role copies: an architect's `delegations[]` have one each too.
+    [GeneratedRegex("^\\s*\\{\\s*\"status\"\\s*:\\s*\"needs_input\"")]
     private static partial Regex NeedsInputStatus();
 
     private const string EndedWithoutReport =
@@ -691,7 +693,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         if (reservation is { } claim)
             result = await ChargeAsync(claim, result, ran);
 
-        File.WriteAllText(job.ResultJson, JsonSerializer.Serialize(result, ClaustrumJsonContext.Default.RunResult));
+        // Whole or absent: a tree's hosts read the root's receipt to tell an architect that ended from one that crashed (TreeRootWatch).
+        AtomicFile.WriteAllText(job.ResultJson, JsonSerializer.Serialize(result, ClaustrumJsonContext.Default.RunResult));
         return result;
     }
 
