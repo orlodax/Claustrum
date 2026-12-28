@@ -44,6 +44,27 @@ public sealed class DetachedRepo : IDisposable
         ["CLAUSTRUM_ARCHITECT_LIVE"] = architectLive,
     };
 
+    /// <summary>
+    /// One fake claude for a real `coordinate` (<c>forCoordinate</c>) and another for its children: a member's environment lacks the tree id (it is
+    /// never forwarded), so a process without one is a child, and so is one a test starts from outside the tree. The architect's
+    /// <see cref="FakeClaudeScript.Commands"/> can run the built binary as `$BIN`. Call it again to change what the next process does.
+    /// </summary>
+    public void ScriptMembers(FakeClaudeScript architect, FakeClaudeScript builder)
+    {
+        string fakes = Path.GetDirectoryName(Repo.ScriptPath) ?? "";
+        string architectPath = Path.Combine(fakes, "architect-claude.sh");
+        string builderPath = Path.Combine(fakes, "builder-claude.sh");
+        string binary = Path.Combine(AppContext.BaseDirectory, "claustrum");
+        string environment = $"export HOME='{Repo.Home}' CLAUSTRUM_HOME='{Repo.Home}' CLAUSTRUM_SKIP_PROBE=1 PATH='{IsolatedRepo.ChildPath()}' BIN='{binary}'";
+        FakeClaude.Write(architectPath, architect with { Commands = [environment, .. architect.Commands] });
+        FakeClaude.Write(builderPath, builder);
+        File.WriteAllText(
+            Repo.ScriptPath,
+            $"#!/bin/sh\nif [ -n \"$CLAUSTRUM_PARENT_JOB\" ]; then exec '{architectPath}' \"$@\"; fi\nexec '{builderPath}' \"$@\"\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(Repo.ScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     public Task<CliResult> RunBuilderAsync(IReadOnlyDictionary<string, string?> env, params string[] extraArgs) =>
         Repo.RunWithEnvAsync(["run", "builder", "--brief", "do the task", .. extraArgs], env);
 
