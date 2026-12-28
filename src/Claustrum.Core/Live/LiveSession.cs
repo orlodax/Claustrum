@@ -75,6 +75,7 @@ public sealed class LiveSession(
     // The role was told once that nobody answers (or that it is blind); a second turn without a report after
     // that ends the session instead of looping on a role that never writes one. A human message clears it.
     private bool toldOnce;
+    private string? waitingText;
     private bool warned;
 
     // Set once the session is over: messages still unsent are dropped, or the child would start a turn after
@@ -106,6 +107,10 @@ public sealed class LiveSession(
                 return seq;
         }
     }
+
+    /// <summary>The question the role was told nobody would answer (no reply window, or it passed), until a human speaks after all; null when every question got its reply.</summary>
+    /// <remarks>Written under the session's lock and read once the run is over.</remarks>
+    public string? UnansweredQuestion { get; private set; }
 
     public void Attach(PausableDeadline deadline)
     {
@@ -316,11 +321,13 @@ public sealed class LiveSession(
         if (replyTimeoutSeconds <= 0)
         {
             Notify(NoHumanNotice);
+            UnansweredQuestion = turn.Text;
             toldOnce = true;
             return;
         }
 
         questionSeq = question;
+        waitingText = turn.Text;
         waitingSince = time.GetTimestamp();
         SetState(LiveStatus.WaitingForInput);
         deadline?.Pause();
@@ -362,6 +369,7 @@ public sealed class LiveSession(
                 && time.GetElapsedTime(waitingSince) >= TimeSpan.FromSeconds(replyTimeoutSeconds))
             {
                 Notify(NoAnswerNotice(TimeSpan.FromSeconds(replyTimeoutSeconds)));
+                UnansweredQuestion = waitingText;
                 toldOnce = true;
                 Resume();
             }
@@ -477,6 +485,7 @@ public sealed class LiveSession(
         bool replying = state == LiveStatus.WaitingForInput;
         Append(ConversationParty.Human, replying ? ConversationKind.Reply : ConversationKind.Message, text);
         toldOnce = false;
+        UnansweredQuestion = null;
         Send(text, human: true);
 
         if (replying)

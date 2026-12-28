@@ -27,6 +27,9 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
 {
     private static readonly TimeSpan cancelledPostRunBudget = TimeSpan.FromSeconds(5);
 
+    // Enough of an unanswered question to put it to the user; the whole turn is in conversation.jsonl.
+    private const int MaxQuestionInWarning = 2000;
+
     public async Task<RunResult> RunAsync(RunRequest request, ResolvedRole role, RunOptions options, CancellationToken cancellationToken) =>
         await RunCoreAsync(request, role, options, jobOverride: null, cancellationToken);
 
@@ -134,7 +137,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         // anything else runs as it always did. The report trailer comes last either way, and is the live one
         // for a live run: "a reply without it is rejected" would keep a role from ever asking a question.
         ILiveProtocol? liveProtocol = options.Live && role.HasReport ? backend.LiveProtocol : null;
-        brief = liveProtocol is null ? AppendReportTrailer(brief, role) : AppendLiveTrailer(brief, role);
+        brief = liveProtocol is null ? AppendReportTrailer(brief, role) : AppendLiveTrailer(brief, role, options.ReplyTimeoutSeconds > 0);
 
         // Wrap OnStreamLine with the backend's stream formatter when --stream is active
         // and not in raw mode.
@@ -331,7 +334,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
                 Raw: parsed.Raw,
                 Report: extracted.Report,
                 ReportStatus: extracted.Status,
-                Warnings: [.. postWarnings ?? [], .. parsed.Warnings ?? [], .. extracted.Warnings, .. asked.Warnings, .. branch.Warnings, .. detected.Warnings],
+                Warnings: [.. postWarnings ?? [], .. parsed.Warnings ?? [], .. extracted.Warnings, .. asked.Warnings, .. UnansweredWarnings(live, status), .. branch.Warnings, .. detected.Warnings],
                 Commit: branch.Commit,
                 Conversation: ConversationOf(job, live, notes),
                 Questions: asked.Questions,
@@ -502,9 +505,11 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             : brief;
 
     // #124: in a live session a turn that ends without the report block is a question to the human, so the
-    // trailer says so; a blind role is told it only reports. NOTES.md "Live sessions".
-    private static string AppendLiveTrailer(string brief, ResolvedRole role) => role.Blind
+    // trailer says so; a blind role is told it only reports, and a role nobody can answer is told that up front
+    // instead of being invited to ask. NOTES.md "Live sessions" and "A question nobody answers".
+    private static string AppendLiveTrailer(string brief, ResolvedRole role, bool someoneAnswers) => role.Blind
         ? $"{AppendReportTrailer(brief, role)} You cannot ask questions in this session: the review is blind, so put any doubt in your findings."
+        : !someoneAnswers ? $"{AppendReportTrailer(brief, role)} {LiveSession.NoHumanNotice}"
         : $"{brief}\n\n---\nThis is a live session with the human who started you. If you cannot go on without their answer, ask your question "
             + "and end your turn WITHOUT the claustrum-report block: their reply arrives as your next message. When the work is finished, "
             + "end your reply with the mandatory ```claustrum-report fenced JSON block from your system prompt; a turn that ends without it is taken as a question.";
@@ -526,6 +531,19 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
 
         ReportQuestion[] questions = report.Questions;
         return new AskedForInput(RunStatus.NeedsInput, questions, questions.Length == 0 ? ["report says needs_input but carries no readable questions: answer with free text"] : []);
+    }
+
+    // A question the role put to nobody, and went on without: the host reads only the receipt, so it has to say so there. A run that ended
+    // `needs_input` carries its questions already.
+    private static string[] UnansweredWarnings(LiveSession? live, RunStatus status) =>
+        status != RunStatus.NeedsInput && live?.UnansweredQuestion is { } question
+            ? [$"question not answered by anyone: the role ended a turn without its report, nobody replied, and it went on alone. Put it to the user; do not answer it for them. It said: {Shortened(question)}"]
+            : [];
+
+    private static string Shortened(string text)
+    {
+        string trimmed = text.Trim();
+        return trimmed.Length <= MaxQuestionInWarning ? trimmed : $"{trimmed[..MaxQuestionInWarning]}… (whole in conversation.jsonl)";
     }
 
     private sealed record AskedForInput(RunStatus Status, ReportQuestion[]? Questions, string[] Warnings);

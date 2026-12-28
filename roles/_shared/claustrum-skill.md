@@ -45,11 +45,24 @@ names), and stderr says so in one `warning: environment issues` line. Stop, tell
 the job could not reach (each issue's `kind`, `what` and `where`), and do not use its verdict
 as if it were clean.
 
-A role can stop to ask the user something. When `job_status` (after `delegate_async`) shows
-`state: waiting_for_input`, its `question` is what the role asked: put it to the user with the
-host's question mechanism and send the answer with `job_say {job_id, text}`. The blocking
-`delegate` cannot be answered: the role is told no human is available, decides what it can, and stops with
-`needs_input` and its questions for what is yours; a job that ended `needs_input` is answered with `job_answer`.
+A role can stop to ask the user something. **The question is the user's, not yours:** put it to
+them with the host's question mechanism, in the role's own words and naming the role, wait, and
+send back what they said. Never answer it yourself, not even when the answer looks obvious or the
+user is slow. The one exception is a fact the user already stated in this conversation or in the
+brief: pass that on, and tell the user the question and the answer you gave. Where it shows up:
+- `job_status` (after `delegate_async`) shows `state: waiting_for_input` and the `question`: the
+  role is alive and waits up to 30 minutes. Send the answer with `job_say {job_id, text}`. Prefer
+  `delegate_async` for any role that is not blind, and keep polling `job_status` until it is done:
+  a question you do not poll for is a question the user never sees.
+- A result with `status: needs_input` (exit code 7): the blocking `delegate` and
+  `run` cannot be answered while they run, so the role stopped with its `questions[]`.
+  Ask them all, then continue the job with `job_answer`, or
+  `claustrum jobs answer <job_id> --answers <file> --json`.
+- A result with a `question not answered by anyone` entry in `warnings[]`: the role asked, nobody
+  replied, and it went on alone. Tell the user what it asked and what it did, and ask whether that stands.
+
+Whatever the status, show the user the report's `open_decisions`: they are choices the role made
+in their place.
 
 ## Coordinating (a spawned architect)
 If the cast's `architect.mode` is `spawned`, or the user asks Claustrum to coordinate issues
@@ -57,7 +70,10 @@ end-to-end, run `claustrum coordinate --cast <name> --issues <n,m> --json` (or `
 <path>`), or the MCP `coordinate` tool, which returns `{job_id, log_path}` at once; poll the
 `job_status` tool and fetch the `job_result` tool when it reports `done`. When you run `coordinate` through the
 MCP tool, its architect may escalate a question to you: `job_status` then shows `waiting_for_input` with the
-question. Ask the user with the host's question mechanism, then send the answer with `job_say {job_id, text}`. The architect runs
+question. It is the user's to answer, as above: ask them, then send the answer with `job_say {job_id, text}`. Prefer the MCP tool:
+started from a shell with no terminal, `coordinate` has nobody to escalate to while it runs, and its architect stops with
+`needs_input` instead (continue it with `claustrum coordinate --resume <job_id> --answers <file>`). When it is done, show the user the
+answers it gave its children (its report's `summary`). The architect runs
 headlessly on the cast's model, delegates builders → blind reviewer → tester (→ demo-author,
 for a browser-facing feature) itself, and leaves its work on branch `claustrum/<job_id>`;
 `claustrum jobs budget <job_id>` shows what the tree spent. `coordinate` no longer needs the

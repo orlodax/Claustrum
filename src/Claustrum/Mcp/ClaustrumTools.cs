@@ -37,9 +37,10 @@ public sealed class ClaustrumTools
         "builder/tester's default), 'full' (dangerously skips all permission checks — use only when you mean " +
         "it). A role with blind:true (see list_roles) must be briefed with only the task as stated and how to " +
         "get the diff — never rationale, a plan, or a pasted claustrum-report block; the runner refuses such a " +
-        "brief outright (docs/PLAN.md §B3 blind gate). A role that wants to ask the user something is told at " +
-        "once that no human is available (this call is blocked): it decides what it can and records the choice, and stops with status " +
-        "'needs_input' and its questions in the result for what is the user's (answer those with job_answer); use delegate_async when the user should be asked. " +
+        "brief outright (docs/PLAN.md §B3 blind gate). The role is told from the " +
+        "start that no human is available (this call is blocked): it decides what it can and records the choice in open_decisions, and stops with status " +
+        "'needs_input' and its questions in the result for what is the user's: ask the user, never answer for them, and continue it with job_answer. A question it " +
+        "asked anyway and went on without is in warnings: tell the user. Use delegate_async when a question may come up. " +
         "When the cast names a fallback for the role and the model's provider refuses the request before the role did anything (out of credits, a rejected key, " +
         "an unknown model, no connection), the run is retried once on the fallback: the result is the retry's, fallback_of names the failed job and warnings say why. " +
         "Status 'success_with_issues' means the run finished but its environment refused it something — a path outside its directory, a missing tool, " +
@@ -79,7 +80,7 @@ public sealed class ClaustrumTools
         "resolution happen in this call, so an unknown role, a broken claustrum.json or a tier this role has no " +
         "model for is an error here, with no job created. Poll job_status for progress and job_result for the " +
         "final RunResult once state is 'done'. A role may stop to ask the user something: job_status then " +
-        "reports state 'waiting_for_input' and the question; ask the user and answer with job_say. The job's " +
+        "reports state 'waiting_for_input' and the question; ask the user, never answer for them, and send their answer with job_say. The job's " +
         "clock is paused while it waits, and after 30 minutes without an answer the role is told no human is available: it decides what it can and " +
         "stops with status 'needs_input' and its questions for the rest (job_answer).")]
     public static string DelegateStart(
@@ -112,8 +113,8 @@ public sealed class ClaustrumTools
         "claustrum.json and .claustrum/roles committed, a .mcp.json/opencode.json committed or git-ignored, and `claustrum init`'s " +
         ".claustrum/ ignore rules in a committed .gitignore — this call refuses otherwise, naming what to fix. warnings names " +
         "what the worktree gets as HEAD has it instead (a committed .mcp.json/opencode.json with a local edit). The architect " +
-        "answers its children's questions itself; when it cannot, it stops and asks you: job_status then reports state " +
-        "'waiting_for_input' and the question (which child asked, if one did) — ask the user and answer with job_say. After " +
+        "answers its children's questions itself when the brief, the code or its design already settles them; otherwise it stops and asks you: job_status then reports state " +
+        "'waiting_for_input' and the question (which child asked, if one did) — ask the user, never answer for them, and send their answer with job_say. After " +
         "30 minutes without an answer it is told no human is available: it decides what it can and stops with 'needs_input' for the rest (job_answer).")]
     public static Task<string> CoordinateAsync(
         [Description("GitHub issue numbers to import as the task, e.g. [12, 13].")] int[]? issues = null,
@@ -152,8 +153,8 @@ public sealed class ClaustrumTools
     [Description(
         "Check a delegate_async or coordinate job's progress: state (running|waiting_for_input|abandoned|done|failed), elapsed seconds, " +
         "the last captured output line, and question ({seq, text}, null unless state is 'waiting_for_input'). " +
-        "'waiting_for_input' means the role asked the user something: ask them with your question tool and " +
-        "answer with job_say. 'abandoned' means the claustrum process running the job is gone and left no result: " +
+        "'waiting_for_input' means the role asked the user something: ask them with your question tool, never answer for them, and " +
+        "send their answer with job_say. 'abandoned' means the claustrum process running the job is gone and left no result: " +
         "nobody will answer it. 'failed' means the job threw after it was started instead of finishing with a " +
         "RunResult (e.g. a blind-gate rejection) — call job_result for the underlying error. State 'unknown' " +
         "means no such job id. A 'done' job also reports status (its RunResult's) and, when status is 'needs_input' — the role stopped " +

@@ -1,5 +1,16 @@
 # Upgrading Claustrum
 
+## 0.8.x → Unreleased
+
+- **A role's question reaches you instead of being answered by nobody.** Started with no one to reply (`claustrum run` from an agent's
+  shell, MCP `delegate`), a role was invited to ask, told at once that no human was available, and went on alone; the receipt said
+  `success` and nothing else. It is now told from the start, so a decision that is yours ends the run `needs_input` (exit 7) with its
+  `questions[]`: expect more of those, and continue them with `claustrum jobs answer` or `job_answer`. A question that still goes
+  unanswered is in the receipt's `warnings[]`.
+- **The coordinating session is told not to answer for you.** The `/claustrum` skill has it put a role's question to you and show you the
+  report's `open_decisions`; the architect answers a child only what the brief, the code or its design already settles. Rerun
+  `claustrum sync` (with `--global` if you synced globally) to get the new texts. An architect definition of your own is not touched.
+
 ## 0.7.x → 0.8.0
 
 - **`claustrum metaconcert reasoning <file>` shows what a piece of reasoning did not consider and where it bends.** For an idea, a plan, a
