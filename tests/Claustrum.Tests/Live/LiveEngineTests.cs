@@ -42,6 +42,19 @@ public sealed class LiveEngineTests
     }
 
     [Fact]
+    public async Task AQuestionThatGotItsReplyLeavesNoWarningAsync()
+    {
+        using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("which database?"), FakeClaudeTurn.Report("used it")));
+        Task<RunResult> run = job.StartAsync();
+        await job.WaitForQuestionAsync();
+        job.Say("sqlite");
+
+        RunResult result = await LiveJobHarness.FinishedAsync(run);
+
+        Assert.DoesNotContain(result.Warnings, warning => warning.StartsWith("question not answered", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task TheBriefGoesInAsTheFirstUserTurnAndEachReplyIsTheNextOneOnTheSameStdinAsync()
     {
         using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("q?"), FakeClaudeTurn.Report("s")));
@@ -131,6 +144,7 @@ public sealed class LiveEngineTests
         Assert.StartsWith("No answer arrived within 1 second.", entries[1].Text, StringComparison.Ordinal);
         Assert.Contains("open_decisions", job.Input()[1], StringComparison.Ordinal);
         Assert.Contains("No answer arrived within 1 second", job.Input()[1], StringComparison.Ordinal);
+        Assert.Contains(result.Warnings, warning => warning.StartsWith("question not answered by anyone:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -157,6 +171,12 @@ public sealed class LiveEngineTests
         Assert.StartsWith("No human is available to answer now.", entries[1].Text, StringComparison.Ordinal);
         Assert.Contains("stop with status needs_input", entries[1].Text, StringComparison.Ordinal);
         Assert.Contains("No human is available to answer now.", job.Input()[1], StringComparison.Ordinal);
+
+        // The receipt is all a blocking host reads: the question it never saw is there, and the brief did not invite it.
+        string warning = Assert.Single(result.Warnings, warning => warning.StartsWith("question not answered by anyone:", StringComparison.Ordinal));
+        Assert.EndsWith("It said: anyone?", warning, StringComparison.Ordinal);
+        Assert.Contains("No human is available to answer now.", job.Input()[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("This is a live session with the human", job.Input()[0], StringComparison.Ordinal);
     }
 
     [Fact]

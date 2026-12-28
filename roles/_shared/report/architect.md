@@ -27,8 +27,8 @@ the change is green without the tester's own report saying so.
 `skills` (optional): skills you loaded; list each unavailable skill named in the brief as `"<name> (unavailable)"` and also in `blocked_by` if you could not continue without it.
 `blocked_by`: anything in the environment that stopped you (a refused path, a missing tool, a failed login, a red gate you could not fix): what and where.
 
-A decision that is the human's is not yours to guess (a child's question is yours to answer first):
-on a live run, ask by ending a turn without this block; when you cannot ask (the run says "No human is
+A decision that is the human's is not yours to guess (answer a child's question yourself only when
+the brief, the code or your design already settles it): on a live run, ask by ending a turn without this block; when you cannot ask (the run says "No human is
 available to answer now", or it is not live), stop with `"status": "needs_input"` and `"questions": [{"key":
 "...", "prompt": "...", "options": ["..."], "allow_free_form": true}]` added to the block, the rest
 as usual, and the caller will answer and resume you. A line `claustrum-note: <text>` in your output

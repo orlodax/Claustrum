@@ -6270,6 +6270,22 @@ through `IProcessLive`; claude's wire format is `ClaudeLiveProtocol`; `Runner` s
   claude-only gate is a capability check on the backend's live protocol, not a name; a **stale question** rule: an answer
   still unconsumed in `inbox/` hides the open question (it is answered, the session has not read it yet); and blind roles receive no human text.
 
+## A question nobody answers (2026-12-28)
+
+The owner saw builders asking on a job board while the Claude session coordinating them never relayed a question. By reading the code,
+not from those jobs' logs: `claustrum run` in an agent's shell (no terminal) and MCP `delegate` run live with reply timeout 0, and the
+live trailer still said "this is a live session with the human who started you … ask your question". The role asked, `LiveSession`
+replied `NoHumanNotice` at once, the role decided and finished, and the receipt was a plain `success`. The question was in
+`conversation.jsonl` only, which a board reads and a host does not.
+
+- **Reply timeout 0 gets the batch trailer plus `NoHumanNotice`**, the words the roles' report text already keys on, so no role text had
+  to learn a second phrase. The notice stays as the reply to a role that asks regardless.
+- **`LiveSession.UnansweredQuestion` → a receipt warning**, at timeout 0 and when a window passes; a later human message clears it, and
+  `needs_input` omits it (it carries `questions[]`). A warning, not a status: a report-less turn is only presumed to be a question.
+- **The reply timeout without a terminal stays 0.** Waiting 1800 s would hang a blocking host that cannot answer until the call returns.
+- **The architect still answers its children first** (owner, #124), narrowed to what the brief, the code or its design settles. Prose:
+  nothing enforces it, and its effect on real models is not measured.
+
 ## Detached hosts and tree routing (2026-10-15, issue #124 stage 2)
 
 Owner's decision, 2026-10-15: in a `coordinate` tree the architect answers its children first. A child's question makes its

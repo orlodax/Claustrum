@@ -33,8 +33,9 @@ public sealed partial class GeneratedSkillMatchesCliTests : IDisposable
         // The extractor is the weak link: an over-eager regex change that stops matching would make
         // the assertions below vacuous, so pin the count the skill actually documents today (M4
         // added `coordinate --cast ... --issues ...` and `jobs budget <job_id>` to the "Coordinating"
-        // section; #122 added `init`, `init questions --json` and `init --answers <file>`).
-        Assert.Equal(8, commands.Length);
+        // section; #122 added `init`, `init questions --json` and `init --answers <file>`; `jobs answer` and
+        // `coordinate --resume`, for a role's question, came on 2026-12-28).
+        Assert.Equal(10, commands.Length);
 
         RootCommand root = CliRoot.Build();
         foreach (string command in commands)
@@ -50,6 +51,20 @@ public sealed partial class GeneratedSkillMatchesCliTests : IDisposable
     public void TheSkillDocumentsCastCreateWithAnAnswersOption()
     {
         Assert.Contains(SkillCommands(), command => command.StartsWith("cast create --answers ", StringComparison.Ordinal));
+    }
+
+    // 2026-12-28: builders asked, and the session coordinating them answered in the user's place or said nothing.
+    [Fact]
+    public void TheSkillSaysARolesQuestionIsTheUsersToAnswerInEveryShapeItArrivesIn()
+    {
+        string skill = Collapse(GeneratedSkill());
+
+        Assert.Contains("**The question is the user's, not yours:**", skill, StringComparison.Ordinal);
+        Assert.Contains("Never answer it yourself", skill, StringComparison.Ordinal);
+        Assert.Contains("`state: waiting_for_input`", skill, StringComparison.Ordinal);
+        Assert.Contains("`status: needs_input`", skill, StringComparison.Ordinal);
+        Assert.Contains("`question not answered by anyone`", skill, StringComparison.Ordinal);
+        Assert.Contains("`open_decisions`", skill, StringComparison.Ordinal);
     }
 
     [Fact]

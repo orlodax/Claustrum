@@ -281,10 +281,15 @@ front doors, one channel:
   `jobs follow` says so once and stops prompting. `--json` prints
   `{"state", "question": {"seq", "text"} | null, "result_status", "environment_issues"}` instead, for a script or an architect to
   branch on; `environment_issues` is the receipt's own array (§6), `null` while the job runs or when it lists none.
+- **Told up front.** With a reply timeout of 0 the brief's trailer does not invite the role to ask: it says no human is available and
+  gives the rule below, so a decision that is yours comes back as `needs_input` (exit 7) rather than as a question nobody reads.
+- **Nothing asked is lost.** When a role asks all the same, or its question's window passes, and it then finishes on its own, the
+  receipt's `warnings[]` has `question not answered by anyone: …` with what it said (the first 2000 characters; all of it is in
+  `conversation.jsonl`). A turn that ends without the report counts as a question, so the text may be a progress message.
 - **MCP.** `job_status` reports `state: waiting_for_input` and the `question`; the host asks its user with its own
   question tool and answers with `job_say`. `delegate_async` and `coordinate` run live with a 1800 s reply timeout; `delegate`,
-  which blocks its host, runs with 0. A `coordinate` architect answers its children's questions itself, so what reaches
-  `job_status` is the architect's own (*Questions inside a tree*).
+  which blocks its host, runs with 0. A `coordinate` architect answers its children's questions itself when the brief, the code or its
+  design settles them, so what reaches `job_status` is the architect's own (*Questions inside a tree*).
 
 When nobody answers — `--reply-timeout 0` (the default with no terminal), or the timeout passing without a reply — the role is
 told "No human is available to answer now" (after a timeout, "No answer arrived within <n> minutes"), then the one rule for both: *If the decision is

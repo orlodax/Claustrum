@@ -123,6 +123,7 @@ public sealed class NeedsInputEndToEndTests : IDisposable
         Assert.Equal(2, result.GetProperty("questions").GetArrayLength());
         string conversation = File.ReadAllText(Path.Combine(repo.JobsRoot, Str(result, "job_id"), "conversation.jsonl"));
         Assert.Contains("No human is available to answer now.", conversation, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.GetProperty("warnings").EnumerateArray(), warning => warning.GetString()?.StartsWith("question not answered", StringComparison.Ordinal) == true);
     }
 
     [Fact]
