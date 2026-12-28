@@ -160,7 +160,7 @@ internal sealed class LiveJob
     /// <summary>The coordinate job that took over this one's tree (`coordinate --resume`), or null.</summary>
     public string? ReadSuccessor() => ReadText("successor")?.Trim() is { } id && JobDirectory.IsJobId(id) ? id : null;
 
-    /// <summary>The receipt, or null while result.json is missing or unreadable (it is written non-atomically).</summary>
+    /// <summary>The receipt, or null while result.json is missing or unreadable (it was written non-atomically until 2026-12-28).</summary>
     public RunResult? ReadResult() => Parse(ReadText("result.json"), ClaustrumJsonContext.Default.RunResult);
 
     /// <summary>
@@ -252,7 +252,7 @@ internal sealed class LiveJob
 
     /// <summary>
     /// result.json parsed, or null while it is missing or unreadable; <paramref name="exists"/> tells those apart (the
-    /// file is written non-atomically, so a present-but-unparsable one is usually a poll away from readable).
+    /// file was written non-atomically until 2026-12-28, so a present-but-unparsable one is usually a poll away from readable).
     /// </summary>
     public JsonDocument? ReadResultDocument(out bool exists)
     {

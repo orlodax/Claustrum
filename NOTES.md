@@ -6286,7 +6286,7 @@ replied `NoHumanNotice` at once, the role decided and finished, and the receipt 
   apart, and only one of the mistakes is silent.
 - **A tree keeps its open questions** (blind review of this change): an architect that stopped to escalate a child's question used to get
   that child cancelled by the settle, so the answer had nowhere to go. `TreeSettler.Settle` and the hosts' root watch now stop a waiting
-  child on its question (`InboxMessage.Stop`) and cancel only the rest; a cancelled or crashed `coordinate` still cancels everything.
+  child on its question (`InboxMessage.Stop`), kill its backend if it lingers 5 s, and cancel only the rest; a cancelled or crashed `coordinate` still cancels everything.
 - **Known limit:** at reply timeout 0 an architect that ends a turn with a progress message is stopped, and children still working are
   cancelled (listed in `warnings`). The role text forbids it; how often a real model does it is not measured. MCP `coordinate` has a window.
 - **At timeout 0 the job stops on the next inbox tick, not in the turn's own callback**, so a `jobs say` already accepted is the answer.

@@ -192,7 +192,7 @@ public static class JobsFollowCommand
             return formatterResolved;
         }
 
-        // result.json is written non-atomically, so a failed read is retried on the next poll; only a
+        // result.json was written non-atomically until 2026-12-28, so a failed read is retried on the next poll; only a
         // file that stays unreadable for ~10 s is reported as incomplete.
         public bool SummaryGivenUp() => ++summaryAttempts >= MaxSummaryAttempts;
     }
