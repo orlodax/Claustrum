@@ -1,6 +1,6 @@
 # Upgrading Claustrum
 
-## 0.8.x → Unreleased
+## 0.8.x → 0.9.0
 
 - **Nobody answers a role's question but you.** With no one to reply (`claustrum run` from an agent's shell, MCP `delegate`, or 30 minutes
   without an answer), Claustrum used to tell the role "No human is available" and to decide by itself; the receipt then said `success` and
@@ -11,6 +11,9 @@
 - **The coordinating session is told not to answer for you.** The `/claustrum` skill has it put a role's question to you and show you the
   report's `open_decisions`; the architect answers a child only what the brief, the code or its design already settles. Rerun
   `claustrum sync` (with `--global` if you synced globally) to get the new texts. An architect definition of your own is not touched.
+- **`jobs answer` keeps open what you leave open.** A question missing from `--answers` goes back to the role as not answered yet, never as
+  its own to decide, and a blank answer is refused (exit 2). A `needs_input` report that is cut off or not valid JSON now ends
+  `needs_input` with the whole message as the question, where it used to end `success`.
 
 ## 0.7.x → 0.8.0
 
