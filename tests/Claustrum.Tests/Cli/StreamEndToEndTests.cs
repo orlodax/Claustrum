@@ -23,7 +23,7 @@ public sealed class StreamEndToEndTests : IDisposable
         /*lang=json,strict*/ """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}""",
     ];
 
-    private FakeClaudeScript Script() => new() { StreamLines = Events() };
+    private FakeClaudeScript Script() => new() { StreamLines = Events(), Summary = "done" };
 
     private static string Lf(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
@@ -134,7 +134,7 @@ public sealed class StreamEndToEndTests : IDisposable
     {
         FakeClaude.RequirePosixShell();
         using IsolatedRepo coordinate = IsolatedRepo.ForCoordinate();
-        FakeClaudeScript script = new() { StreamLines = [.. Events().Select(line => line.Replace(repo.Repo, coordinate.Repo, StringComparison.Ordinal))] };
+        FakeClaudeScript script = new() { StreamLines = [.. Events().Select(line => line.Replace(repo.Repo, coordinate.Repo, StringComparison.Ordinal))], Summary = "done" };
         coordinate.Script(script);
 
         CliResult process = raw

@@ -285,7 +285,8 @@ front doors, one channel:
   `needs_input`, exit 7, the role's words as `questions[0]` (key `q1`, free text). The role is sent nothing, so it cannot go on with its own
   recommendation; its session is kept, and `jobs answer` continues it. With a timeout of 0 the brief also says up front that nobody can
   reply while it runs, so a role normally stops by itself with structured questions. A turn that ends without the report counts as a question:
-  when it asks nothing (a progress message, a forgotten report), answer it to go on.
+  when it asks nothing (a progress message, a forgotten report), answer it to go on. A `needs_input` report that is not valid JSON is
+  read the same way: the whole message is the question.
 - **MCP.** `job_status` reports `state: waiting_for_input` and the `question`; the host asks its user with its own
   question tool and answers with `job_say`. `delegate_async` and `coordinate` run live with a 1800 s reply timeout; `delegate`,
   which blocks its host, runs with 0. A `coordinate` architect answers its children's questions itself when the brief, the code or its
@@ -365,7 +366,8 @@ exit code is its status's). A child whose backend has no live protocol cannot wa
 whole RunResult (`questions[]`), nothing alive to reply to. `jobs reply` refuses such a job, saying to use `jobs answer`, which resumes it.
 What the architect cannot answer it escalates by ending its own turn with the question: it is live under
 `coordinate`, so its human gets it (the terminal, or `job_status`/`job_say` over MCP, where `coordinate` now runs its architect with
-a 1800 s reply timeout), and the architect replies to the child with what they said. A child nobody answers within the window is
+a 1800 s reply timeout), and the architect replies to the child with what they said. Without a terminal `coordinate` has no reply window: the
+architect stops on the question, `needs_input`, and children still *working* at that moment are cancelled, so prefer the MCP tool there. A child nobody answers within the window is
 stopped on its question, `needs_input`: `run` or `reply` exits 7 with its RunResult and `jobs answer` continues it. Ctrl-C (or SIGTERM, SIGHUP) on a waiting `run` or `reply` cancels the job through its host and prints the
 `cancelled` receipt, exit 130, as it would in-process; a machinery refusal in the host (a `.claustrum` link that leaves the repo) is exit 2
 here too. Under `--json` a tree's `run` and `jobs reply` always print exactly one document: the `needs_input` one, the job's RunResult,
@@ -373,7 +375,9 @@ or, when the job's own never comes (the host died: exit 6; `result.json` unreada
 exit 130), a RunResult synthesized with the job id and an `error` saying which. No paid process is left with nobody to stop it: a detached
 host checks every few seconds that the `coordinate` job it hangs from is still alive (no `result.json`, its process running) and cancels
 its job, with a Notice in the conversation, once it is not; and a `coordinate` that finishes, is cancelled or times out cancels every
-detached job of its tree still running, listing them in its receipt's `warnings`. Not detached, so exactly as before: a blind role (it never
+detached job of its tree still running, listing them in its receipt's `warnings`. A child that was waiting on a question is not cancelled
+(unless you cancelled the `coordinate` itself): it stops on its question, `needs_input`, and `jobs answer <child>` still reaches it, from a
+resumed architect or from you. Not detached, so exactly as before: a blind role (it never
 asks), `--stream` (this process must stay in the room, so the child cannot be answered), `--no-live`, a backend that is not live, and any
 `run` outside a tree.
 

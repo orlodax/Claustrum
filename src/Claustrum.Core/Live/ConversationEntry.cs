@@ -17,7 +17,7 @@ public enum ConversationParty
 
 // Question: a role turn that ended without a claustrum-report block. Reply: the human's answer to the
 // open question. Message: anything else said unprompted. Notice: Claustrum itself (timeout warning,
-// "no answer arrived", the blind-role refusal).
+// "nobody replied", the blind-role refusal).
 [JsonConverter(typeof(SnakeCaseEnumConverter<ConversationKind>))]
 public enum ConversationKind
 {

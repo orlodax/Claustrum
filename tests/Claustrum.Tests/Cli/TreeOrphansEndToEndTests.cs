@@ -49,13 +49,31 @@ public sealed class TreeOrphansEndToEndTests : IDisposable
         await AssertCancelledForTheEndedRootAsync(child);
     }
 
+    // 2026-12-28: cancelled until then, which threw away the question its architect had just stopped to pass on.
     [Fact]
-    public async Task AHostedChildWhoseRootWritesItsReceiptCancelsItselfTheSameWayAsync()
+    public async Task AChildWaitingOnAQuestionWhenItsRootWritesItsReceiptStopsOnItAndStaysAnswerableAsync()
     {
         fixture.Repo.Script(Waiting());
         string root = fixture.MintRoot();
         string child = await StartChildAsync(root);
         await fixture.WaitForQuestionAsync(child);
+
+        fixture.WriteRootReceipt(root);
+
+        await fixture.WaitForResultAsync(child, cancelWithin);
+        Assert.Equal("needs_input", fixture.ResultStatus(child));
+        Assert.DoesNotContain(RootEnded, fixture.Conversation(child), StringComparison.Ordinal);
+        await fixture.WaitForHostGoneAsync(child);
+        Assert.True(File.Exists(Path.Combine(fixture.JobDir(child), "resume.json")));
+    }
+
+    [Fact]
+    public async Task AChildStillWorkingWhenItsRootWritesItsReceiptCancelsItselfTheSameWayAsync()
+    {
+        fixture.Repo.Script(new FakeClaudeScript { Turns = [new FakeClaudeTurn("slow", "ok", SleepSeconds: 60)] });
+        string root = fixture.MintRoot();
+        string child = await StartChildAsync(root);
+        await DetachedRepo.WaitUntilAsync(() => fixture.LiveState(child) == "running", $"job {child} to run");
 
         fixture.WriteRootReceipt(root);
 

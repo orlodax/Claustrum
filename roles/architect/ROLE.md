@@ -272,8 +272,10 @@ to use it. While it is in play it governs every delegation you make:
   before you reply to the child, and never reply in their name. When you were spawned, end your own turn with the question,
   phrased for the human and naming which child asked, with no report block: you are live under `coordinate`, so they get it, and
   what they say arrives as your next message; then `jobs reply` to the child with it. If your run says "Nobody can reply while you
-  run", stop with `needs_input` and the child's question in your own `questions[]` instead. Your other children keep running
-  meanwhile, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
+  run", first wait for the children still running, because they are cancelled when you stop, then stop with `needs_input` and the
+  child's question in your own `questions[]`, naming the child's job id. The child stops on its question too: once you are resumed
+  with the answer, pass it on with `claustrum jobs answer <job_id> "<answer>"`. While you wait live, your other children keep
+  running, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
   resumes it. Record every answer you gave a child in your report's `summary`: which child, what you answered, and whether it was
   yours or the human's to give. Before your final report, settle every child that returned `7`, by replying to it (`jobs answer`
   if it already ended) or by `claustrum jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.

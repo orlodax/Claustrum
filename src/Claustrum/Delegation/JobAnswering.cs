@@ -191,7 +191,10 @@ internal static class JobAnswering
         if (haveAnswers == haveText)
             throw new CliUsageException("give the answers as exactly one of a JSON map of question key -> answer, or free text");
 
-        StringBuilder brief = new("The human has answered the questions you stopped on. Continue from where you stopped; do not ask them again.\n");
+        bool partial = answers is not null && (asked.Questions ?? []).Any(question => !answers.ContainsKey(question.Key));
+        StringBuilder brief = new(partial
+            ? "The human has answered some of the questions you stopped on; the others are still open and still theirs. Continue from where you stopped.\n"
+            : "The human has answered the questions you stopped on. Continue from where you stopped; do not ask them again.\n");
         if (answers is null)
             return brief.Append("\nTheir answer:\n\n").Append(text!.Trim()).Append("\n\nFinish with your claustrum-report as before.").ToString();
 

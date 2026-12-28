@@ -114,7 +114,8 @@ public sealed class ClaustrumTools
         "what the worktree gets as HEAD has it instead (a committed .mcp.json/opencode.json with a local edit). The architect " +
         "answers its children's questions itself when the brief, the code or its design already settles them; otherwise it stops and asks you: job_status then reports state " +
         "'waiting_for_input' and the question (which child asked, if one did) — ask the user, never answer for them, and send their answer with job_say. After " +
-        "30 minutes without an answer it stops on the question with 'needs_input', nothing decided: job_answer continues it.")]
+        "30 minutes without an answer it stops on the question with 'needs_input', nothing decided: job_answer continues it. Its children still running " +
+        "are then cancelled (warnings names them); one waiting on a question of its own keeps it, for jobs answer.")]
     public static Task<string> CoordinateAsync(
         [Description("GitHub issue numbers to import as the task, e.g. [12, 13].")] int[]? issues = null,
         [Description("Task text, instead of issues.")] string? brief = null,
@@ -169,7 +170,7 @@ public sealed class ClaustrumTools
 
     [McpServerTool(Name = "job_say")]
     [Description(
-        "Talk to a live delegate_async or coordinate job: answer the question job_status shows (state 'waiting_for_input'), or, " +
+        "Talk to a live delegate_async or coordinate job: send the user's answer (never your own) to the question job_status shows (state 'waiting_for_input'), or, " +
         "while it runs, send its role a message. Returns {answers_question, state}; an error when the job is " +
         "unknown, not live, done or abandoned (its claustrum process is gone). A blind role (role.json blind:true, e.g. " +
         "code-reviewer, ui-reviewer) never asks and receives no human input: job_say to its job is refused. A job the cast's fallback took " +
@@ -189,8 +190,8 @@ public sealed class ClaustrumTools
 
     [McpServerTool(Name = "job_answer")]
     [Description(
-        "Continue a finished job whose status is 'needs_input' (job_status or job_result shows its questions): the role could not ask live, so it " +
-        "stopped and asked in its report. Resumes its backend session as a NEW job linked to it, with the answers as the message, and returns at once " +
+        "Continue a finished job whose status is 'needs_input' (job_status or job_result shows its questions): nobody could reply to the " +
+        "role, so it stopped on its question. The answers are the user's, never yours. Resumes its backend session as a NEW job linked to it, with the answers as the message, and returns at once " +
         "{job_id, parent_job_id, log_path, warnings}; poll job_status and job_result on the new id as for delegate_async. Give exactly one of answers " +
         "(a map from each question's key to the answer) or text (a free-text reply). A coordinate job's architect is resumed on its branch, under the " +
         "same cast and budget tree. An error when the job is unknown, not finished, did not stop with needs_input, runs a blind role (it never asks) " +

@@ -3,6 +3,7 @@ using Claustrum.Cli;
 using Claustrum.Core;
 using Claustrum.Core.Jobs;
 using Claustrum.Core.Json;
+using Claustrum.Core.Live;
 using Claustrum.Core.Model;
 using Claustrum.Live;
 
@@ -95,7 +96,8 @@ internal static class DetachedHost
 
                 if (tree is not null && poll % RootCheckEveryPolls == 0 && tree.HasEnded())
                 {
-                    await CancelForEndedRootAsync(running.Job, cancel, stop);
+                    if (!tree.EndedWithReceipt() || !await StoppedOnQuestionAsync(running.Job, stop))
+                        await CancelForEndedRootAsync(running.Job, cancel, stop);
                     return;
                 }
 
@@ -112,6 +114,26 @@ internal static class DetachedHost
     // the coordinate-end sweep). File.Exists is true for a dangling link on Unix (an lstat fallback, measured 2026-10-26), so a link
     // planted at the marker cancelled the job.
     private static bool IsCancelRequested(string marker) => new FileInfo(marker) is { Exists: true, LinkTarget: null };
+
+    // A job waiting on a question when its architect ended keeps the question (`needs_input`) instead of dying with the tree. True once its
+    // session is over, whoever asked it to stop (this, or `coordinate`'s own settle a moment before).
+    private static async Task<bool> StoppedOnQuestionAsync(JobPaths job, CancellationToken stop)
+    {
+        LiveJob live = LiveJob.At(job);
+        try
+        {
+            live.RequestStopOnQuestion();
+            DateTime due = DateTime.UtcNow + noticeWait;
+            while (live.ReadState()?.State == LiveStatus.WaitingForInput && DateTime.UtcNow < due)
+                await Task.Delay(100, stop);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CliUsageException)
+        {
+            SafeConsole.Error($"warning: the job could not be stopped on its question: {ex.Message}");
+        }
+
+        return live.ReadState()?.State == LiveStatus.Done;
+    }
 
     // The Notice first, so the conversation says why; then the cancel, which ends the job with its receipt like any other.
     private static async Task CancelForEndedRootAsync(JobPaths job, CancellationTokenSource cancel, CancellationToken stop)

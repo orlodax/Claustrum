@@ -179,6 +179,10 @@ public sealed class LiveSession(
     {
         lock (gate)
         {
+            // The process went first: its question is still nobody's to decide. A cancel or a timeout keeps its own status (Runner.ReadAsked).
+            if (state == LiveStatus.WaitingForInput)
+                UnansweredQuestion = waitingText;
+
             if (state != LiveStatus.Done)
                 Finish();
 
@@ -318,17 +322,20 @@ public sealed class LiveSession(
         if (queuedHuman)
             return;
 
+        waitingText = turn.Text;
+        waitingSince = time.GetTimestamp();
+        deadline?.Pause();
+
+        // With no reply window the next tick stops the job, after one read of the inbox: a message `jobs say` already took is an answer.
+        // Never published as waiting, because nobody is being waited for.
         if (replyTimeoutSeconds <= 0)
         {
-            StopOnQuestion(turn.Text);
+            state = LiveStatus.WaitingForInput;
             return;
         }
 
         questionSeq = question;
-        waitingText = turn.Text;
-        waitingSince = time.GetTimestamp();
         SetState(LiveStatus.WaitingForInput);
-        deadline?.Pause();
     }
 
     // The inbox is read and parsed before `gate` is taken and its files are deleted after it is released, so a file
@@ -363,11 +370,9 @@ public sealed class LiveSession(
                     Deliver(item.Message.Text);
             }
 
-            if (state == LiveStatus.WaitingForInput && replyTimeoutSeconds > 0
-                && time.GetElapsedTime(waitingSince) >= TimeSpan.FromSeconds(replyTimeoutSeconds))
-            {
+            bool stopAsked = inbox.Any(item => item.Message is { Stop: true });
+            if (state == LiveStatus.WaitingForInput && (stopAsked || time.GetElapsedTime(waitingSince) >= TimeSpan.FromSeconds(replyTimeoutSeconds)))
                 StopOnQuestion(waitingText ?? "");
-            }
 
             WarnBeforeTimeout();
         }
