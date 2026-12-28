@@ -113,7 +113,7 @@ public static class RunCommand
         // #124 stage 2: in a job tree whose architect is live, the architect answers, so a child that may ask is hosted detached and
         // `run` returns early on its question. --stream needs this process to stay in the room, so it keeps the child in-process, where
         // nobody can answer. A tree whose architect is not live (`--no-live`, a backend with no live protocol, an id exported by hand)
-        // routes nothing: the child runs in-process as before and is told at once that no human is available.
+        // routes nothing: the child runs in-process as before and stops on a question at once, needs_input.
         bool inTree = LiveRun.InTree;
         bool architectLive = LiveRun.ArchitectLive;
         bool routed = inTree && architectLive && !streamMode;

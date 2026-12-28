@@ -48,7 +48,7 @@ as if it were clean.
 A role can stop to ask the user something. **The question is the user's, not yours:** put it to
 them with the host's question mechanism, in the role's own words and naming the role, wait, and
 send back what they said. Never answer it yourself, not even when the answer looks obvious or the
-user is slow. The one exception is a fact the user already stated in this conversation or in the
+user is slow, and never with the role's own recommendation: show that to the user as what it is. The one exception is a fact the user already stated in this conversation or in the
 brief: pass that on, and tell the user the question and the answer you gave. Where it shows up:
 - `job_status` (after `delegate_async`) shows `state: waiting_for_input` and the `question`: the
   role is alive and waits up to 30 minutes. Send the answer with `job_say {job_id, text}`. Prefer
@@ -58,8 +58,9 @@ brief: pass that on, and tell the user the question and the answer you gave. Whe
   `run` cannot be answered while they run, so the role stopped with its `questions[]`.
   Ask them all, then continue the job with `job_answer`, or
   `claustrum jobs answer <job_id> --answers <file> --json`.
-- A result with a `question not answered by anyone` entry in `warnings[]`: the role asked, nobody
-  replied, and it went on alone. Tell the user what it asked and what it did, and ask whether that stands.
+- The last message of a role that ended without its report is taken as its question (`warnings[]`
+  says so). When it asks nothing (a progress message, a forgotten report), tell it to go on and
+  finish with its report: that is the one reply you may give by yourself.
 
 Whatever the status, show the user the report's `open_decisions`: they are choices the role made
 in their place.

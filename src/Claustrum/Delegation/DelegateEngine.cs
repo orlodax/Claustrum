@@ -21,7 +21,7 @@ public static class DelegateEngine
 {
     public const int DefaultTimeoutSeconds = 1800;
 
-    // #124, owner's decision 2026-10-15: how long a question waits for its human before the role is told no human is available,
+    // #124, owner's decision 2026-10-15: how long a question waits for its human before the job stops on it (needs_input),
     // wherever a human can be expected to answer (a terminal, an MCP host's job_say).
     public const int DefaultReplyTimeoutSeconds = 1800;
 

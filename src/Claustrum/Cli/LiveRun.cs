@@ -15,7 +15,7 @@ internal static class LiveRun
 
     public static Option<int?> ReplyTimeoutOption() => new("--reply-timeout")
     {
-        Description = $"Seconds an open question waits for a human reply before the role is told no human is available (default {DelegateEngine.DefaultReplyTimeoutSeconds} on a terminal or as a child in a job tree whose architect is live, 0 otherwise: the role is told at once nobody can answer).",
+        Description = $"Seconds an open question waits for a human reply before the job stops on it with status needs_input, to be continued with `claustrum jobs answer` (default {DelegateEngine.DefaultReplyTimeoutSeconds} on a terminal or as a child in a job tree whose architect is live, 0 otherwise: it stops at once).",
     };
 
     public static Option<bool> NoLiveOption() => new("--no-live") { Description = "Run as before the live channel: no conversation, so the role cannot ask the human anything." };
@@ -32,7 +32,7 @@ internal static class LiveRun
     /// <summary>
     /// The live options for a run: live unless <c>--no-live</c>, with the reply timeout of <c>--reply-timeout</c>, else
     /// 1800 s when someone can answer (stdin and stderr are terminals, or <paramref name="answeredByArchitect"/>: a tree's
-    /// child, whose architect replies with `jobs reply`) and 0 when not (the engine tells the role at once).
+    /// child, whose architect replies with `jobs reply`) and 0 when not (the job stops on the question at once).
     /// <paramref name="architectCannotAnswer"/> is a child of a tree whose architect is not live: a terminal there is the
     /// architect's tool shell, and nobody reads it.
     /// </summary>

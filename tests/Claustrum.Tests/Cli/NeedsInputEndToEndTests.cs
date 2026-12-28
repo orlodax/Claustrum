@@ -110,20 +110,28 @@ public sealed class NeedsInputEndToEndTests : IDisposable
         Assert.Contains(result.GetProperty("warnings").EnumerateArray(), warning => warning.GetString()?.Contains("carries no readable questions", StringComparison.Ordinal) == true);
     }
 
+    // 2026-12-28: the question used to be answered "No human is available" and the builder's own pick shipped as `success`.
     [Fact]
-    public async Task ARoleThatIsToldNobodyCanAnswerAndStopsWithNeedsInputEndsNeedsInputWhenLiveToAsync()
+    public async Task AQuestionAskedInALiveRunWithNobodyThereStopsTheJobAndTheAnswerContinuesTheSameSessionAsync()
     {
         repo.WriteCast(null);
-        repo.Script(new FakeClaudeScript { Turns = [FakeClaudeTurn.Ask("which database?"), new FakeClaudeTurn("cannot decide", ReportJson: TwoQuestions)] });
+        repo.Script(new FakeClaudeScript { Turns = [FakeClaudeTurn.Ask("sqlite or postgres? I recommend sqlite"), FakeClaudeTurn.Report("used sqlite")] });
 
         (CliResult process, JsonElement result) = await repo.RunBuilderAsync();
 
         Assert.Equal(ExitCodes.NeedsInput, process.ExitCode);
         Assert.Equal("needs_input", Str(result, "status"));
-        Assert.Equal(2, result.GetProperty("questions").GetArrayLength());
-        string conversation = File.ReadAllText(Path.Combine(repo.JobsRoot, Str(result, "job_id"), "conversation.jsonl"));
-        Assert.Contains("No human is available to answer now.", conversation, StringComparison.Ordinal);
-        Assert.DoesNotContain(result.GetProperty("warnings").EnumerateArray(), warning => warning.GetString()?.StartsWith("question not answered", StringComparison.Ordinal) == true);
+        Assert.Equal("sqlite or postgres? I recommend sqlite", Str(result.GetProperty("questions")[0], "prompt"));
+        string id = Str(result, "job_id");
+        Assert.DoesNotContain("used sqlite", File.ReadAllText(Path.Combine(repo.JobsRoot, id, "conversation.jsonl")), StringComparison.Ordinal);
+
+        repo.Script(new FakeClaudeScript { Turns = [FakeClaudeTurn.Report("used postgres")] });
+        CliResult answered = await repo.RunAsync("jobs", "answer", id, "postgres", "--json");
+
+        Assert.True(answered.ExitCode == ExitCodes.Ok, answered.Stderr);
+        using JsonDocument continued = JsonDocument.Parse(answered.Stdout);
+        Assert.Equal("success", Str(continued.RootElement, "status"));
+        Assert.Equal(Str(result, "session_id"), RequestOf(Str(continued.RootElement, "job_id")).GetProperty("resume_session").GetString());
     }
 
     [Fact]

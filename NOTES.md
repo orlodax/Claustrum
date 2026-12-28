@@ -6230,7 +6230,7 @@ through `IProcessLive`; claude's wire format is `ClaudeLiveProtocol`; `Runner` s
   notice or the end; a run that never goes live never pauses, so non-live timeouts are as before. Measured with a fake claude
   (`--timeout 3`, reply window 5 s): the job waited 5 s, then finished `success`. The concurrency slot is not touched: the
   runner call stays in flight, so a waiting role keeps its slot (the owner's decision).
-- **No answer.** After `ReplyTimeoutSeconds` (default 1800) the session records a `Notice` and sends "No answer arrived within
+- **No answer (until 2026-12-28; now "A question nobody answers" below).** After `ReplyTimeoutSeconds` (default 1800) the session records a `Notice` and sends "No answer arrived within
   <n> minutes." plus the rule below. With 0 it never publishes `waiting_for_input`: the `Question` is recorded and "No human is
   available to answer now." plus the same rule goes out at once. **The rule, one for both (stage 3 review F4, 2026-10-15):** "If the
   decision is one you can make, make it, record it in open_decisions and continue; if it is the human's, stop with status needs_input
@@ -6278,11 +6278,16 @@ live trailer still said "this is a live session with the human who started you â
 replied `NoHumanNotice` at once, the role decided and finished, and the receipt was a plain `success`. The question was in
 `conversation.jsonl` only, which a board reads and a host does not.
 
-- **Reply timeout 0 gets the batch trailer plus `NoHumanNotice`**, the words the roles' report text already keys on, so no role text had
-  to learn a second phrase. The notice stays as the reply to a role that asks regardless.
-- **`LiveSession.UnansweredQuestion` â†’ a receipt warning**, at timeout 0 and when a window passes; a later human message clears it, and
-  `needs_input` omits it (it carries `questions[]`). A warning, not a status: a report-less turn is only presumed to be a question.
+- **An unanswered question ends the job `needs_input`** (owner, same day: "it must not answer *no human available*; when an answer is
+  needed, the builder's recommendation is not always right"). At timeout 0 and when a window passes, `LiveSession.StopOnQuestion` records a
+  notice, sends the role nothing and closes the session; `Runner.ReadAsked` turns the turn's text into `questions[0]`. This replaces the
+  "No answer." rule of 2026-10-15 above: any automatic reply, however worded, let the role go on with its own pick.
+- **The cost, accepted:** a role that merely forgets its report used to be nudged into writing it and now stops too. The two cannot be told
+  apart, and only one of the mistakes is silent.
+- **Reply timeout 0 gets the batch trailer plus `CannotAskTrailer`**, so a role normally stops by itself with structured questions; the
+  roles' report text keys on its first sentence.
 - **The reply timeout without a terminal stays 0.** Waiting 1800 s would hang a blocking host that cannot answer until the call returns.
+- **A question `jobs answer` leaves out** is handed back as still open, no longer as "decide it yourself".
 - **The architect still answers its children first** (owner, #124), narrowed to what the brief, the code or its design settles. Prose:
   nothing enforces it, and its effect on real models is not measured.
 

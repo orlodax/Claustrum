@@ -148,15 +148,15 @@ public sealed class AcpLiveEngineTests
     }
 
     [Fact]
-    public async Task WithReplyTimeoutZeroTheQuestionIsAnsweredAtOnceWithTheNoHumanRuleAsTheNextPromptAsync()
+    public async Task WithReplyTimeoutZeroTheJobStopsOnTheQuestionAndNoNextPromptIsSentAsync()
     {
         using LiveJobHarness job = Job(FakeAcpTurn.Ask("anyone?"), FakeAcpTurn.Report("alone"));
 
         RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 0));
 
-        Assert.Equal(RunStatus.Success, result.Status);
-        Assert.Equal(LiveSession.NoHumanNotice, job.Acp.PromptText(2));
-        Assert.Contains("stop with status needs_input", job.Acp.PromptText(2), StringComparison.Ordinal);
+        Assert.Equal(RunStatus.NeedsInput, result.Status);
+        Assert.Equal("anyone?", Assert.Single(result.Questions ?? []).Prompt);
+        Assert.Equal(1, job.Acp.Prompts);
     }
 
     // ---- a turn that goes wrong -----------------------------------------------------------------------------------------------
@@ -503,15 +503,16 @@ public sealed class AcpLiveEngineTests
     }
 
     [Fact]
-    public async Task WhenNobodyAnswersWithinTheReplyWindowTheNoAnswerNoticeIsTheNextPromptAsync()
+    public async Task WhenNobodyAnswersWithinTheReplyWindowTheJobStopsOnTheQuestionAsync()
     {
         using LiveJobHarness job = Job(FakeAcpTurn.Ask("anyone there?"), FakeAcpTurn.Report("decided alone"));
 
         RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 1));
 
-        Assert.Equal(RunStatus.Success, result.Status);
-        Assert.Equal(LiveSession.NoAnswerNotice(TimeSpan.FromSeconds(1)), job.Acp.PromptText(2));
-        Assert.Contains(job.Conversation(), entry => entry.Kind == ConversationKind.Notice && entry.Text == LiveSession.NoAnswerNotice(TimeSpan.FromSeconds(1)));
+        Assert.Equal(RunStatus.NeedsInput, result.Status);
+        Assert.Equal("anyone there?", Assert.Single(result.Questions ?? []).Prompt);
+        Assert.Equal(1, job.Acp.Prompts);
+        Assert.Contains(job.Conversation(), entry => entry.Kind == ConversationKind.Notice && entry.Text == LiveSession.StoppedNotice);
     }
 
     // ---- what the agent asks the client ---------------------------------------------------------------------------------------------------
