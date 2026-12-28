@@ -40,7 +40,7 @@ internal static class JobAnswering
 
         RunResult result = job.ReadResult() ?? throw new CliUsageException($"job '{jobId}' has an unreadable result.json");
         if (result.Status != RunStatus.NeedsInput)
-            throw new CliUsageException($"job '{jobId}' ended {result.Status}, not needs_input: only a job whose report stopped to ask the human can be answered");
+            throw new CliUsageException($"job '{jobId}' ended {result.Status}, not needs_input: only a job that stopped to ask the human can be answered");
 
         DelegateRequest request = job.ReadResume()
             ?? throw new CliUsageException($"job '{jobId}' left no resume record (resume.json): it predates `jobs answer`, or it is still being finalised — retry in a moment, or start a new run with the answers in its brief");
@@ -207,7 +207,7 @@ internal static class JobAnswering
             brief.Append("\n- ").Append(question.Key).Append(": ").Append(question.Prompt).Append('\n');
             if (!answers.TryGetValue(question.Key, out string? answer))
             {
-                brief.Append("  Answer: (not answered: decide it yourself and record the choice in open_decisions)\n");
+                brief.Append("  Answer: (not answered yet: do not decide it; if you cannot go on without it, stop with needs_input and ask it again)\n");
                 continue;
             }
 

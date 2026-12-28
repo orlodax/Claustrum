@@ -248,7 +248,7 @@ public sealed class JobsLiveEndToEndTests : IDisposable
     }
 
     [Fact]
-    public async Task WithoutATerminalTheReplyTimeoutIsZeroAndTheRoleIsToldNobodyIsThereAsync()
+    public async Task WithoutATerminalTheReplyTimeoutIsZeroAndTheJobStopsOnTheQuestionAsync()
     {
         FakeClaude.RequirePosixShell();
         repo.WriteCast(maxParallel: null);
@@ -256,19 +256,18 @@ public sealed class JobsLiveEndToEndTests : IDisposable
 
         (CliResult process, JsonElement result) = await repo.RunBuilderAsync();
 
-        Assert.True(process.ExitCode == ExitCodes.Ok, process.Stderr);
+        Assert.True(process.ExitCode == ExitCodes.NeedsInput, process.Stderr);
         string job = result.GetProperty("job_id").GetString() ?? "";
         string directory = Path.Combine(repo.JobsRoot, job);
         using JsonDocument live = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "live.json")));
         Assert.Equal(0, live.RootElement.GetProperty("reply_timeout_seconds").GetInt32());
         string conversation = File.ReadAllText(Path.Combine(directory, "conversation.jsonl"));
-        Assert.Contains("No human is available to answer now.", conversation, StringComparison.Ordinal);
-        Assert.Contains("stop with status needs_input", conversation, StringComparison.Ordinal);
+        Assert.Contains("the job stopped on this question", conversation, StringComparison.Ordinal);
         Assert.Equal(JsonValueKind.Object, result.GetProperty("conversation").ValueKind);
     }
 
     [Fact]
-    public async Task ReplyTimeoutOneWaitsThenTellsTheRoleToDecideAloneAsync()
+    public async Task ReplyTimeoutOneWaitsThenStopsOnTheQuestionAsync()
     {
         FakeClaude.RequirePosixShell();
         repo.WriteCast(maxParallel: null);
@@ -276,11 +275,11 @@ public sealed class JobsLiveEndToEndTests : IDisposable
 
         (CliResult process, JsonElement result) = await repo.RunBuilderAsync("--reply-timeout", "1");
 
-        Assert.True(process.ExitCode == ExitCodes.Ok, process.Stderr);
+        Assert.True(process.ExitCode == ExitCodes.NeedsInput, process.Stderr);
         string directory = Path.Combine(repo.JobsRoot, result.GetProperty("job_id").GetString() ?? "");
         using JsonDocument live = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "live.json")));
         Assert.Equal(1, live.RootElement.GetProperty("reply_timeout_seconds").GetInt32());
-        Assert.Contains("No answer arrived within 1 second", File.ReadAllText(Path.Combine(directory, "conversation.jsonl")), StringComparison.Ordinal);
+        Assert.Contains("the job stopped on this question", File.ReadAllText(Path.Combine(directory, "conversation.jsonl")), StringComparison.Ordinal);
     }
 
     [Fact]

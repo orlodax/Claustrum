@@ -42,7 +42,7 @@ public sealed class LiveEngineTests
     }
 
     [Fact]
-    public async Task AQuestionThatGotItsReplyLeavesNoWarningAsync()
+    public async Task AQuestionThatGotItsReplyDoesNotStopTheJobAsync()
     {
         using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("which database?"), FakeClaudeTurn.Report("used it")));
         Task<RunResult> run = job.StartAsync();
@@ -51,7 +51,9 @@ public sealed class LiveEngineTests
 
         RunResult result = await LiveJobHarness.FinishedAsync(run);
 
-        Assert.DoesNotContain(result.Warnings, warning => warning.StartsWith("question not answered", StringComparison.Ordinal));
+        Assert.Equal(RunStatus.Success, result.Status);
+        Assert.Null(result.Questions);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("taken as its question", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -133,22 +135,16 @@ public sealed class LiveEngineTests
     }
 
     [Fact]
-    public async Task ARepliesWindowThatPassesSendsTheNoAnswerNoticeAsync()
+    public async Task AReplyWindowThatPassesStopsTheJobOnItsQuestionAndSendsTheRoleNothingAsync()
     {
         using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("anyone?"), FakeClaudeTurn.Report("decided alone")));
         RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 1));
 
-        Assert.Equal(RunStatus.Success, result.Status);
-        ConversationEntry[] entries = job.Conversation();
-        Assert.Equal([ConversationKind.Question, ConversationKind.Notice, ConversationKind.Message], entries.Select(entry => entry.Kind));
-        Assert.StartsWith("No answer arrived within 1 second.", entries[1].Text, StringComparison.Ordinal);
-        Assert.Contains("open_decisions", job.Input()[1], StringComparison.Ordinal);
-        Assert.Contains("No answer arrived within 1 second", job.Input()[1], StringComparison.Ordinal);
-        Assert.Contains(result.Warnings, warning => warning.StartsWith("question not answered by anyone:", StringComparison.Ordinal));
+        AssertStoppedOnTheQuestion(job, result, "anyone?");
     }
 
     [Fact]
-    public async Task AReplyTimeoutOfZeroTellsTheRoleAtOnceAndNeverPublishesAWaitAsync()
+    public async Task AReplyTimeoutOfZeroStopsTheJobOnItsQuestionAtOnceAndNeverPublishesAWaitAsync()
     {
         using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("anyone?"), FakeClaudeTurn.Report("decided alone")));
         Task<RunResult> run = job.StartAsync(replyTimeoutSeconds: 0);
@@ -162,21 +158,25 @@ public sealed class LiveEngineTests
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
-        RunResult result = await run;
-        Assert.Equal(RunStatus.Success, result.Status);
+        AssertStoppedOnTheQuestion(job, await run, "anyone?");
         Assert.DoesNotContain(LiveStatus.WaitingForInput, seen);
-        ConversationEntry[] entries = job.Conversation();
-        Assert.Equal([ConversationKind.Question, ConversationKind.Notice, ConversationKind.Message], entries.Select(entry => entry.Kind));
-        Assert.Equal(LiveSession.NoHumanNotice, entries[1].Text);
-        Assert.StartsWith("No human is available to answer now.", entries[1].Text, StringComparison.Ordinal);
-        Assert.Contains("stop with status needs_input", entries[1].Text, StringComparison.Ordinal);
-        Assert.Contains("No human is available to answer now.", job.Input()[1], StringComparison.Ordinal);
-
-        // The receipt is all a blocking host reads: the question it never saw is there, and the brief did not invite it.
-        string warning = Assert.Single(result.Warnings, warning => warning.StartsWith("question not answered by anyone:", StringComparison.Ordinal));
-        Assert.EndsWith("It said: anyone?", warning, StringComparison.Ordinal);
-        Assert.Contains("No human is available to answer now.", job.Input()[0], StringComparison.Ordinal);
+        Assert.Contains("Nobody can reply while you run.", job.Input()[0], StringComparison.Ordinal);
         Assert.DoesNotContain("This is a live session with the human", job.Input()[0], StringComparison.Ordinal);
+    }
+
+    // The scripted second turn ("decided alone") never runs: the brief is the only thing the role was ever sent.
+    private static void AssertStoppedOnTheQuestion(LiveJobHarness job, RunResult result, string text)
+    {
+        Assert.Equal(RunStatus.NeedsInput, result.Status);
+        Assert.Null(result.Error);
+        ReportQuestion question = Assert.Single(result.Questions ?? []);
+        Assert.Equal(("q1", text, true), (question.Key, question.Prompt, question.AllowFreeForm));
+        Assert.Contains(result.Warnings, warning => warning.Contains("its last message is taken as its question", StringComparison.Ordinal));
+        ConversationEntry[] entries = job.Conversation();
+        Assert.Equal([ConversationKind.Question, ConversationKind.Notice], entries.Select(entry => entry.Kind));
+        Assert.Equal(LiveSession.StoppedNotice, entries[1].Text);
+        Assert.Single(job.Input());
+        Assert.Equal(LiveStatus.Done, job.State()?.State);
     }
 
     [Fact]
@@ -269,17 +269,6 @@ public sealed class LiveEngineTests
     }
 
     [Fact]
-    public async Task ARoleThatNeverWritesTheReportEndsAfterOneAutomaticAnswerAsync()
-    {
-        using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("still thinking")));
-        RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 0));
-
-        Assert.Equal(ReportStatus.Missing, result.ReportStatus);
-        Assert.Equal(LiveStatus.Done, job.State()?.State);
-        Assert.Equal(2, job.Input().Length);
-    }
-
-    [Fact]
     public async Task CostAndUsageComeFromTheLastResultAndTheFinalMessageIsTheReportTurnAsync()
     {
         using LiveJobHarness job = new(Conversation(
@@ -298,13 +287,12 @@ public sealed class LiveEngineTests
     }
 
     [Fact]
-    public async Task AReportThatCrossesTheNoAnswerNoticeStillEndsCompletedWhenTheProcessLingersPastTheTimeoutAsync()
+    public async Task AQuestionTheJobStoppedOnIsStillNeedsInputWhenTheProcessLingersPastTheTimeoutAsync()
     {
-        using LiveJobHarness job = new(Conversation(FakeClaudeTurn.Ask("anyone?"), new FakeClaudeTurn("decided", "ok", LingerSeconds: 10)));
-        RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 1, timeout: TimeSpan.FromSeconds(3)));
+        using LiveJobHarness job = new(Conversation(new FakeClaudeTurn("anyone?", LingerSeconds: 10)));
+        RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 0, timeout: TimeSpan.FromSeconds(3)));
 
-        Assert.Equal(RunStatus.Success, result.Status);
-        Assert.Equal(ReportStatus.Ok, result.ReportStatus);
+        Assert.Equal(RunStatus.NeedsInput, result.Status);
         Assert.Equal(0, result.ExitCode);
     }
 

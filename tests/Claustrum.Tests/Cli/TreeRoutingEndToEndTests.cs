@@ -142,13 +142,12 @@ public sealed class TreeRoutingEndToEndTests : IDisposable
 
         CliResult process = await fixture.RunBuilderAsync(InTree(architectLive), "--json");
 
-        Assert.True(process.ExitCode == ExitCodes.Ok, process.Stderr);
+        Assert.True(process.ExitCode == ExitCodes.NeedsInput, process.Stderr);
         string id = fixture.OnlyJob();
-        Assert.Equal("success", OneDocument(process.Stdout).GetProperty("status").GetString());
+        Assert.Equal("needs_input", OneDocument(process.Stdout).GetProperty("status").GetString());
         Assert.False(File.Exists(Path.Combine(fixture.JobDir(id), "host.json")), "run in-process: no host");
         Assert.Equal(0, fixture.Json(id, "live.json")?.GetProperty("reply_timeout_seconds").GetInt32());
-        Assert.Contains("No human is available to answer now.", fixture.Conversation(id), StringComparison.Ordinal);
-        Assert.Contains("stop with status needs_input", fixture.Conversation(id), StringComparison.Ordinal);
+        Assert.Contains("the job stopped on this question", fixture.Conversation(id), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -158,7 +157,7 @@ public sealed class TreeRoutingEndToEndTests : IDisposable
 
         CliResult process = await fixture.RunBuilderAsync(InTree("0"), "--json", "--reply-timeout", "1");
 
-        Assert.True(process.ExitCode == ExitCodes.Ok, process.Stderr);
+        Assert.True(process.ExitCode == ExitCodes.NeedsInput, process.Stderr);
         Assert.Equal(1, fixture.Json(fixture.OnlyJob(), "live.json")?.GetProperty("reply_timeout_seconds").GetInt32());
     }
 
@@ -169,12 +168,11 @@ public sealed class TreeRoutingEndToEndTests : IDisposable
 
         CliResult process = await fixture.RunBuilderAsync(InTree(), "--json", "--stream");
 
-        Assert.True(process.ExitCode == ExitCodes.Ok, process.Stderr);
+        Assert.True(process.ExitCode == ExitCodes.NeedsInput, process.Stderr);
         string id = fixture.OnlyJob();
         Assert.False(File.Exists(Path.Combine(fixture.JobDir(id), "host.json")));
         Assert.Equal(0, fixture.Json(id, "live.json")?.GetProperty("reply_timeout_seconds").GetInt32());
-        Assert.Contains("No human is available to answer now.", fixture.Conversation(id), StringComparison.Ordinal);
-        Assert.Contains("stop with status needs_input", fixture.Conversation(id), StringComparison.Ordinal);
+        Assert.Contains("the job stopped on this question", fixture.Conversation(id), StringComparison.Ordinal);
     }
 
     [Fact]

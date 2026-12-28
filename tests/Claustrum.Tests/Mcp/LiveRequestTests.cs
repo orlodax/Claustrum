@@ -41,7 +41,7 @@ public sealed class LiveRequestTests(AppServicesHomeFixture fixture) : IDisposab
     }
 
     [Fact]
-    public async Task DelegateRunsLiveWithAZeroReplyTimeoutSoTheRoleIsToldNobodyIsThereAsync()
+    public async Task DelegateRunsLiveWithAZeroReplyTimeoutSoAQuestionComesBackInItsResultAsync()
     {
         FakeClaude.RequirePosixShell();
         repo.Script(new FakeClaudeScript { Turns = [FakeClaudeTurn.Ask("anyone?"), FakeClaudeTurn.Report("alone")] });
@@ -49,13 +49,13 @@ public sealed class LiveRequestTests(AppServicesHomeFixture fixture) : IDisposab
         string json = await ClaustrumTools.DelegateAsync(role: "builder", brief: "hi", cwd: repo.Repo, cancellationToken: TestContext.Current.CancellationToken);
 
         using JsonDocument result = JsonDocument.Parse(json);
-        Assert.Equal("success", result.RootElement.GetProperty("status").GetString());
+        Assert.Equal("needs_input", result.RootElement.GetProperty("status").GetString());
+        Assert.Equal("anyone?", result.RootElement.GetProperty("questions")[0].GetProperty("prompt").GetString());
         string id = result.RootElement.GetProperty("job_id").GetString() ?? "";
         using JsonDocument live = JsonDocument.Parse(File.ReadAllText(JobFile(id, "live.json")));
         Assert.Equal(0, live.RootElement.GetProperty("reply_timeout_seconds").GetInt32());
         string conversation = File.ReadAllText(JobFile(id, "conversation.jsonl"));
-        Assert.Contains("No human is available to answer now.", conversation, StringComparison.Ordinal);
-        Assert.Contains("stop with status needs_input", conversation, StringComparison.Ordinal);
+        Assert.Contains("the job stopped on this question", conversation, StringComparison.Ordinal);
     }
 
     [Fact]

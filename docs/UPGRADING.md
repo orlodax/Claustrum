@@ -2,11 +2,11 @@
 
 ## 0.8.x → Unreleased
 
-- **A role's question reaches you instead of being answered by nobody.** Started with no one to reply (`claustrum run` from an agent's
-  shell, MCP `delegate`), a role was invited to ask, told at once that no human was available, and went on alone; the receipt said
-  `success` and nothing else. It is now told from the start, so a decision that is yours ends the run `needs_input` (exit 7) with its
-  `questions[]`: expect more of those, and continue them with `claustrum jobs answer` or `job_answer`. A question that still goes
-  unanswered is in the receipt's `warnings[]`.
+- **Nobody answers a role's question but you.** With no one to reply (`claustrum run` from an agent's shell, MCP `delegate`, or 30 minutes
+  without an answer), Claustrum used to tell the role "No human is available" and to decide by itself; the receipt then said `success` and
+  did not mention the question. The job now stops on the question: `needs_input`, exit 7, the question in `questions[]`. Continue it with
+  `claustrum jobs answer` or `job_answer`. Scripts that relied on such a run finishing by itself will see exit 7 instead of 0. A role
+  that forgets its report stops the same way; answer it to go on.
 - **The coordinating session is told not to answer for you.** The `/claustrum` skill has it put a role's question to you and show you the
   report's `open_decisions`; the architect answers a child only what the brief, the code or its design already settles. Rerun
   `claustrum sync` (with `--global` if you synced globally) to get the new texts. An architect definition of your own is not touched.

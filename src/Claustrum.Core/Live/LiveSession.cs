@@ -35,9 +35,13 @@ public sealed class LiveSession(
     // The same cap `jobs say` puts on a message: a bigger inbox file did not come from it.
     public const int MaxInboxBytes = 1024 * 1024;
 
-    // One rule for every case where nobody answers (no reply window, or the window passed): the roles' report text and the manual quote it.
-    private const string WhenNobodyAnswers =
-        "If the decision is one you can make, make it, record it in open_decisions and continue; if it is the human's, stop with status needs_input and put your questions in the report.";
+    /// <summary>What a role is told in its brief when nothing can reply while it runs. The roles' report text and the manual quote its first sentence.</summary>
+    public const string CannotAskTrailer =
+        "Nobody can reply while you run. If you need an answer, stop: end with status needs_input and put your questions in the report, your own recommendation "
+        + "marked as such. It is not the answer, so never go on with it: you will be resumed with the user's.";
+
+    /// <summary>Recorded, never sent, when a question got no reply: the job ends on it and nothing decides it (owner, 2026-12-28).</summary>
+    public const string StoppedNotice = "Nobody replied, so the job stopped on this question and nothing was decided. Answer the job to continue it.";
 
     private const double WarnFraction = 0.85;
 
@@ -72,8 +76,8 @@ public sealed class LiveSession(
     private long waitingSince;
     private int seq;
 
-    // The role was told once that nobody answers (or that it is blind); a second turn without a report after
-    // that ends the session instead of looping on a role that never writes one. A human message clears it.
+    // The blind role was told once that it cannot ask; a second turn without a report after that ends the session
+    // instead of looping on a role that never writes one.
     private bool toldOnce;
     private string? waitingText;
     private bool warned;
@@ -82,12 +86,8 @@ public sealed class LiveSession(
     // its report and the last `result` in the stream would no longer be the one that carries it.
     private volatile bool closing;
 
-    // A turn carrying the report was recorded: from then on the job's outcome is that report, whatever stops the process.
+    // A turn carrying the report, or the question the job stops on, was recorded: from then on that is the job's outcome, whatever stops the process.
     private volatile bool reported;
-
-    public static string NoAnswerNotice(TimeSpan window) => $"No answer arrived within {Duration(window)}. {WhenNobodyAnswers}";
-
-    public static string NoHumanNotice => $"No human is available to answer now. {WhenNobodyAnswers}";
 
     public static string TimeoutWarning(TimeSpan remaining)
     {
@@ -108,7 +108,7 @@ public sealed class LiveSession(
         }
     }
 
-    /// <summary>The question the role was told nobody would answer (no reply window, or it passed), until a human speaks after all; null when every question got its reply.</summary>
+    /// <summary>The question the job stopped on because nobody replied (no reply window, or it passed); null when it ended any other way.</summary>
     /// <remarks>Written under the session's lock and read once the run is over.</remarks>
     public string? UnansweredQuestion { get; private set; }
 
@@ -278,7 +278,7 @@ public sealed class LiveSession(
     }
 
     // A turn ended: a report ends the session, a turn the backend failed ends it too, and anything else is
-    // the role talking to its human. Blind roles tell and never wait; with no reply window nobody is asked.
+    // the role talking to its human. Blind roles tell and never wait; with no reply window the job stops on the question.
     private void EndTurn(LiveTurn turn)
     {
         if (turn.IsError)
@@ -320,9 +320,7 @@ public sealed class LiveSession(
 
         if (replyTimeoutSeconds <= 0)
         {
-            Notify(NoHumanNotice);
-            UnansweredQuestion = turn.Text;
-            toldOnce = true;
+            StopOnQuestion(turn.Text);
             return;
         }
 
@@ -368,10 +366,7 @@ public sealed class LiveSession(
             if (state == LiveStatus.WaitingForInput && replyTimeoutSeconds > 0
                 && time.GetElapsedTime(waitingSince) >= TimeSpan.FromSeconds(replyTimeoutSeconds))
             {
-                Notify(NoAnswerNotice(TimeSpan.FromSeconds(replyTimeoutSeconds)));
-                UnansweredQuestion = waitingText;
-                toldOnce = true;
-                Resume();
+                StopOnQuestion(waitingText ?? "");
             }
 
             WarnBeforeTimeout();
@@ -484,8 +479,6 @@ public sealed class LiveSession(
 
         bool replying = state == LiveStatus.WaitingForInput;
         Append(ConversationParty.Human, replying ? ConversationKind.Reply : ConversationKind.Message, text);
-        toldOnce = false;
-        UnansweredQuestion = null;
         Send(text, human: true);
 
         if (replying)
@@ -518,6 +511,15 @@ public sealed class LiveSession(
 
         warned = true;
         Notify(TimeoutWarning(limit - clock.Active));
+    }
+
+    // Nothing goes back to the role, not even "nobody is there": any reply of ours would have it go on with its own recommendation.
+    private void StopOnQuestion(string question)
+    {
+        Append(ConversationParty.Claustrum, ConversationKind.Notice, StoppedNotice);
+        UnansweredQuestion = question;
+        reported = true;
+        Finish();
     }
 
     // The role is working again: the question is closed and the clock runs.

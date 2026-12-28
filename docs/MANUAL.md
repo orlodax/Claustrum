@@ -281,20 +281,18 @@ front doors, one channel:
   `jobs follow` says so once and stops prompting. `--json` prints
   `{"state", "question": {"seq", "text"} | null, "result_status", "environment_issues"}` instead, for a script or an architect to
   branch on; `environment_issues` is the receipt's own array (§6), `null` while the job runs or when it lists none.
-- **Told up front.** With a reply timeout of 0 the brief's trailer does not invite the role to ask: it says no human is available and
-  gives the rule below, so a decision that is yours comes back as `needs_input` (exit 7) rather than as a question nobody reads.
-- **Nothing asked is lost.** When a role asks all the same, or its question's window passes, and it then finishes on its own, the
-  receipt's `warnings[]` has `question not answered by anyone: …` with what it said (the first 2000 characters; all of it is in
-  `conversation.jsonl`). A turn that ends without the report counts as a question, so the text may be a progress message.
+- **Nobody decides for you.** A question that gets no reply — the reply timeout is 0, or its window passes — ends the job on it:
+  `needs_input`, exit 7, the role's words as `questions[0]` (key `q1`, free text). The role is sent nothing, so it cannot go on with its own
+  recommendation; its session is kept, and `jobs answer` continues it. With a timeout of 0 the brief also says up front that nobody can
+  reply while it runs, so a role normally stops by itself with structured questions. A turn that ends without the report counts as a question:
+  when it asks nothing (a progress message, a forgotten report), answer it to go on.
 - **MCP.** `job_status` reports `state: waiting_for_input` and the `question`; the host asks its user with its own
   question tool and answers with `job_say`. `delegate_async` and `coordinate` run live with a 1800 s reply timeout; `delegate`,
   which blocks its host, runs with 0. A `coordinate` architect answers its children's questions itself when the brief, the code or its
   design settles them, so what reaches `job_status` is the architect's own (*Questions inside a tree*).
 
-When nobody answers — `--reply-timeout 0` (the default with no terminal), or the timeout passing without a reply — the role is
-told "No human is available to answer now" (after a timeout, "No answer arrived within <n> minutes"), then the one rule for both: *If the decision is
-one you can make, make it, record it in open_decisions and continue; if it is the human's, stop with status needs_input and put your
-questions in the report.* A role that stops that way is answered with `jobs answer` (below). `--reply-timeout <s>` sets the wait and
+When nobody answers — `--reply-timeout 0` (the default with no terminal), or the timeout passing without a reply — the job stops on the
+question with `needs_input`, as above, and is continued with `jobs answer` (below). `--reply-timeout <s>` sets the wait and
 `--no-live` turns the channel off: the run is exactly what it was before it existed. Blind roles (`code-reviewer`,
 `ui-reviewer`) can only tell, not ask: a human answer could carry the rationale the blind gate withholds, so their doubts
 go into their findings. Live needs a backend that holds a conversation: claude and opencode. On claude a message sent while the role works
@@ -329,8 +327,8 @@ guessing at a decision that is the human's. Blind roles never do this; their dou
   is refused, exit 2, naming the continuation, and when that one stopped with `needs_input` too, it is the one to answer. A continuation that
   never reached its backend (a refusal, a budget, a missing binary) gives the answer back. The message is the
   answers: `--answers` is a JSON object, question `key` → string answer (an unknown key, or a value outside the options of a
-  question that does not allow free form, is refused; a question left out is handed back to the role to decide and record in
-  `open_decisions`), or the text is taken as one free-form reply. It prints the new job's result as `run` does and exits with its
+  question that does not allow free form, is refused; a question left out is handed back as still open, for the role to ask again if it
+  needs it), or the text is taken as one free-form reply. It prints the new job's result as `run` does and exits with its
   status's code, so a role that asks again gives 7 again. It runs under the live rules of any `run`: on a terminal the new job is live. Exit 2, saying which rule, for a job that is unknown, not finished, not
   `needs_input`, a blind role, a coordinate job (use `coordinate --resume`), a backend that keeps no session (api: start a new run with
   the answers in its brief) or a receipt with no session id. MCP: `job_answer {job_id, answers | text}`, which returns the new job's
@@ -354,10 +352,10 @@ guessing at a decision that is the human's. Blind roles never do this; their dou
 
 In a `coordinate` tree (`CLAUSTRUM_PARENT_JOB` set) whose architect is live (`CLAUSTRUM_ARCHITECT_LIVE=1`, which `coordinate` sets next to
 the tree id; a tree id exported by hand, `coordinate --no-live` and a backend with no live protocol leave it unset, and there a child runs
-in-process as before with reply timeout 0, told at once that no human is available) the architect answers its children first. A live session's stdin pipe belongs to
+in-process as before with reply timeout 0, stopping on a question at once) the architect answers its children first. A live session's stdin pipe belongs to
 the process that started it, so a child that may outlive its `run` call is hosted from the start in a detached `claustrum jobs host`
 (`--detach`), and a plain `claustrum run` there is `--detach` followed by a wait, with a reply timeout of 1800 s (the TTY rule's 0
-would tell the child at once that nobody can answer). If the job finishes, `run` prints and exits exactly as it does outside a tree.
+would stop the child at once). If the job finishes, `run` prints and exits exactly as it does outside a tree.
 If the job asks, `run` returns early with exit code **7**: human mode prints `needs input: <job id>` then `? <text>`; `--json`
 prints `{"status":"needs_input","job_id":"…","question":{"seq":…,"text":"…"}}` as its one document. The child keeps its session, its
 slot and its budget reservation while it waits, and its clock stands still. The architect's loop is `run` → 7 →
@@ -368,7 +366,7 @@ whole RunResult (`questions[]`), nothing alive to reply to. `jobs reply` refuses
 What the architect cannot answer it escalates by ending its own turn with the question: it is live under
 `coordinate`, so its human gets it (the terminal, or `job_status`/`job_say` over MCP, where `coordinate` now runs its architect with
 a 1800 s reply timeout), and the architect replies to the child with what they said. A child nobody answers within the window is
-told no human is available, and decides what it can. Ctrl-C (or SIGTERM, SIGHUP) on a waiting `run` or `reply` cancels the job through its host and prints the
+stopped on its question, `needs_input`: `run` or `reply` exits 7 with its RunResult and `jobs answer` continues it. Ctrl-C (or SIGTERM, SIGHUP) on a waiting `run` or `reply` cancels the job through its host and prints the
 `cancelled` receipt, exit 130, as it would in-process; a machinery refusal in the host (a `.claustrum` link that leaves the repo) is exit 2
 here too. Under `--json` a tree's `run` and `jobs reply` always print exactly one document: the `needs_input` one, the job's RunResult,
 or, when the job's own never comes (the host died: exit 6; `result.json` unreadable: exit 1; a Ctrl-C that could not reach the host:

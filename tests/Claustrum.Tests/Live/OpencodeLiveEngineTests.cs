@@ -288,14 +288,14 @@ public sealed class OpencodeLiveEngineTests
     }
 
     [Fact]
-    public async Task WithReplyTimeoutZeroTheQuestionIsAnsweredAtOnceWithTheNoHumanRuleAsTheNextTurnAsync()
+    public async Task WithReplyTimeoutZeroTheJobStopsOnTheQuestionAndNoNextTurnStartsAsync()
     {
         using LiveJobHarness job = Job(FakeOpencodeTurn.Ask("anyone?"), FakeOpencodeTurn.Report("alone"));
 
         RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(replyTimeoutSeconds: 0));
 
-        Assert.Equal(RunStatus.Success, result.Status);
-        Assert.Equal(LiveSession.NoHumanNotice, job.Opencode.Message(2));
-        Assert.Contains("stop with status needs_input", job.Opencode.Message(2), StringComparison.Ordinal);
+        Assert.Equal(RunStatus.NeedsInput, result.Status);
+        Assert.Equal("anyone?", Assert.Single(result.Questions ?? []).Prompt);
+        Assert.Equal(1, job.Opencode.Runs);
     }
 }

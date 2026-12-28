@@ -63,7 +63,7 @@ public sealed partial class GeneratedSkillMatchesCliTests : IDisposable
         Assert.Contains("Never answer it yourself", skill, StringComparison.Ordinal);
         Assert.Contains("`state: waiting_for_input`", skill, StringComparison.Ordinal);
         Assert.Contains("`status: needs_input`", skill, StringComparison.Ordinal);
-        Assert.Contains("`question not answered by anyone`", skill, StringComparison.Ordinal);
+        Assert.Contains("never with the role's own recommendation", skill, StringComparison.Ordinal);
         Assert.Contains("`open_decisions`", skill, StringComparison.Ordinal);
     }
 
