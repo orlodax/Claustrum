@@ -297,7 +297,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             if (sealBreach is not null)
                 status = RunStatus.Failed;
 
-            AskedForInput asked = ReadAsked(status, extracted, parsed.FinalMessage, role.Blind, live?.UnansweredQuestion);
+            AskedForInput asked = ReadAsked(status, extracted, parsed.FinalMessage, role, live?.UnansweredQuestion);
             status = asked.Status;
             BranchReceipt branch = worktree is null
                 ? new BranchReceipt(Commit: null, diff, Warnings: [])
@@ -519,7 +519,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
 
     // #124 stage 3b: a run that ended well but whose report says `needs_input` is a run that stopped to ask. A blind role never asks (its
     // doubts belong in findings), so its report's status is left alone and the receipt says it was not honoured.
-    private static AskedForInput ReadAsked(RunStatus status, ExtractedReport extracted, string finalMessage, bool blind, string? unanswered)
+    private static AskedForInput ReadAsked(RunStatus status, ExtractedReport extracted, string finalMessage, ResolvedRole role, string? unanswered)
     {
         ClaustrumReport? report = extracted.Report;
 
@@ -528,20 +528,20 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", unanswered.Trim(), [], AllowFreeForm: true)], [EndedWithoutReport]);
 
         // A report that stopped to ask but is not valid JSON, or was cut off before its fence closed (Missing), has no fields to read: the
-        // whole message is the question, never a `success`.
+        // whole message is the question, never a `success`. A role with no report to give (a Metaconcert member) only quotes one.
         string unread = extracted.Status switch
         {
             ReportStatus.Unparsed => report?.RawText ?? "",
-            ReportStatus.Missing when finalMessage.LastIndexOf(ReportFence, StringComparison.Ordinal) is >= 0 and int at => finalMessage[(at + ReportFence.Length)..],
+            ReportStatus.Missing when role is { HasReport: true, Sealed: null } && finalMessage.LastIndexOf(ReportFence, StringComparison.Ordinal) is >= 0 and int at => finalMessage[(at + ReportFence.Length)..],
             _ => "",
         };
-        if (status == RunStatus.Success && !blind && NeedsInputStatus().IsMatch(unread))
+        if (status == RunStatus.Success && !role.Blind && NeedsInputStatus().IsMatch(unread))
             return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", finalMessage.Trim(), [], AllowFreeForm: true)], ["the report says needs_input but is cut off or not valid JSON: the whole last message is taken as the question"]);
 
         if (status != RunStatus.Success || report is not { NeedsInput: true })
             return new AskedForInput(status, null, []);
 
-        if (blind)
+        if (role.Blind)
             return new AskedForInput(status, null, ["report status 'needs_input' ignored: a blind role cannot ask the human, its doubts belong in findings"]);
 
         ReportQuestion[] questions = report.Questions;
