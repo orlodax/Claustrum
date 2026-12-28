@@ -11,13 +11,14 @@ namespace Claustrum.Coordination;
 internal static class TreeSettler
 {
     /// <summary>
-    /// Writes the cancel marker of every detached job of tree <paramref name="treeId"/> that has no receipt and whose host is alive, and
-    /// returns their ids. The hosts end those jobs `cancelled` on their own time (a poll of 250 ms, then the run's usual cancel); this does
+    /// Settles every detached job of tree <paramref name="treeId"/> that has no receipt and whose host is alive, and returns the warning for
+    /// each. One waiting on a question is stopped on it, `needs_input`, so the person's answer can still reach it, unless
+    /// <paramref name="cancelled"/>; any other gets its cancel marker. The hosts end those jobs `cancelled` on their own time (a poll of 250 ms, then the run's usual cancel); this does
     /// not wait for them. A job that finishes or whose host dies meanwhile is simply not listed. Never throws.
     /// </summary>
-    public static string[] CancelRemaining(string treeId)
+    public static string[] Settle(string treeId, bool cancelled)
     {
-        List<string> asked = [];
+        List<string> warnings = [];
         try
         {
             string root = JobDirectory.ResolveRoot(AppServices.Platform);
@@ -31,8 +32,14 @@ internal static class TreeSettler
 
                 try
                 {
+                    if (!cancelled && job.RequestStopOnQuestion())
+                    {
+                        warnings.Add(StoppedWarningFor(job.Id));
+                        continue;
+                    }
+
                     job.RequestCancel();
-                    asked.Add(job.Id);
+                    warnings.Add(WarningFor(job.Id));
                 }
                 catch (Exception ex) when (ex is CliUsageException or IOException or UnauthorizedAccessException)
                 {
@@ -45,9 +52,12 @@ internal static class TreeSettler
             // A store that cannot be listed costs the sweep; the hosts' own watch of their root is the other end.
         }
 
-        return [.. asked];
+        return [.. warnings];
     }
 
     public static string WarningFor(string jobId) =>
         $"detached job {jobId} of this tree was still running when the coordinate job ended: cancelled";
+
+    public static string StoppedWarningFor(string jobId) =>
+        $"detached job {jobId} of this tree was waiting for an answer when the coordinate job ended: it stopped on its question, answer it with: claustrum jobs answer {jobId}";
 }

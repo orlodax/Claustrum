@@ -136,19 +136,20 @@ public static class CoordinateEngine
         // Whatever ends the architect, a throw included, its detached children must not outlive it. Runner wrote result.json
         // before this ran, so a settle that cancelled anything rewrites it: `jobs show` and MCP job_result read the disk.
         string[] settled;
+        RunResult? ended = null;
         RunResult result;
         try
         {
-            result = await DelegateEngine.RunOnceAsync(plan.BindUserPrompt(prepared, job.Id), job, cancellationToken);
+            ended = result = await DelegateEngine.RunOnceAsync(plan.BindUserPrompt(prepared, job.Id), job, cancellationToken);
         }
         finally
         {
-            settled = TreeSettler.CancelRemaining(treeId);
+            settled = TreeSettler.Settle(treeId, cancelled: ended is null or { Status: RunStatus.Cancelled });
         }
 
         if (settled.Length > 0)
         {
-            result = result with { Warnings = [.. result.Warnings, .. settled.Select(TreeSettler.WarningFor)] };
+            result = result with { Warnings = [.. result.Warnings, .. settled] };
             AtomicFile.WriteAllText(job.ResultJson, JsonSerializer.Serialize(result, ClaustrumJsonContext.Default.RunResult));
         }
 

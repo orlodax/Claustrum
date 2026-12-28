@@ -6,7 +6,7 @@ effort: xhigh
 color: purple
 tools: Read, Grep, Glob, Bash, PowerShell, Edit, Write, NotebookEdit, WebFetch, WebSearch, Skill, Agent
 ---
-<!-- claustrum:generated role=architect harness=claude library=1.1.0 sha256=0bc81c9a28e7ac1d7213cf14ba39f837c5cc7ae0f85247934c59bb04d3495c42 -->
+<!-- claustrum:generated role=architect harness=claude library=1.1.0 sha256=1bf0d784e01462fabca21faa57519426fee7ea6dd53695363968180f69a804f7 -->
 
 architect at xhigh reasoning effort — identical role and rules as the base `architect` agent, run
 at effort `xhigh`. Use it for a subtle, cross-cutting, or high-risk case where the default depth isn't enough. The base role's full instructions follow: they are your
@@ -342,8 +342,10 @@ to use it. While it is in play it governs every delegation you make:
   before you reply to the child, and never reply in their name. When you were spawned, end your own turn with the question,
   phrased for the human and naming which child asked, with no report block: you are live under `coordinate`, so they get it, and
   what they say arrives as your next message; then `jobs reply` to the child with it. If your run says "Nobody can reply while you
-  run", stop with `needs_input` and the child's question in your own `questions[]` instead. Your other children keep running
-  meanwhile, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
+  run", first wait for the children still running, because they are cancelled when you stop, then stop with `needs_input` and the
+  child's question in your own `questions[]`, naming the child's job id. The child stops on its question too: once you are resumed
+  with the answer, pass it on with `claustrum jobs answer <job_id> "<answer>"`. While you wait live, your other children keep
+  running, and a child nobody answers within 30 minutes stops on its question with `needs_input`, nothing decided: `jobs answer`
   resumes it. Record every answer you gave a child in your report's `summary`: which child, what you answered, and whether it was
   yours or the human's to give. Before your final report, settle every child that returned `7`, by replying to it (`jobs answer`
   if it already ended) or by `claustrum jobs cancel <job_id>`: a child left waiting keeps its slot and its budget.

@@ -214,9 +214,9 @@ public sealed class DetachedFallbackRetryEndToEndTests : IDisposable
         (string first, string retry) = await StartDetachedAsync(DetachedRepo.Tree(root));
         using AppServicesScope scope = new(new CliHomePlatform(fixture.Repo.Home));
 
-        string[] asked = TreeSettler.CancelRemaining(root);
+        string[] warnings = TreeSettler.Settle(root, cancelled: true);
 
-        Assert.Equal([retry], asked);
+        Assert.Equal([TreeSettler.WarningFor(retry)], warnings);
         await AssertCancelledAsync(first, retry);
     }
 }

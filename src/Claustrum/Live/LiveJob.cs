@@ -372,6 +372,19 @@ internal sealed class LiveJob
     public string? Notify(string text) =>
         ReadState() is { State: not LiveStatus.Done } && !HasResult ? WriteInbox(new InboxMessage(DateTimeOffset.UtcNow, text, Notice: true)) : null;
 
+    /// <summary>
+    /// Asks a session waiting on a question to end the job there, `needs_input`, so its question can still be answered (`jobs answer`)
+    /// once whoever would have replied is gone. False when it is not waiting: there is no question to keep.
+    /// </summary>
+    public bool RequestStopOnQuestion()
+    {
+        if (HasResult || ReadState() is not { State: LiveStatus.WaitingForInput } state || IsAbandoned(state))
+            return false;
+
+        WriteInbox(new InboxMessage(DateTimeOffset.UtcNow, "", Stop: true));
+        return true;
+    }
+
     // Temp file first, rename second: the session must never read a half-written message. The ticks are fixed-width so
     // the names sort in the order they were written; only `*.json` is a message.
     private string WriteInbox(InboxMessage message)

@@ -1,4 +1,5 @@
 using Claustrum.Core.Jobs;
+using Claustrum.Core.Model;
 using Claustrum.Live;
 
 namespace Claustrum.Delegation;
@@ -47,6 +48,9 @@ internal sealed class TreeRootWatch
 
         return root;
     }
+
+    /// <summary>Whether the root ended with a receipt nobody cancelled: a question waiting in its tree is then kept, not cancelled.</summary>
+    public bool EndedWithReceipt() => root.ReadResult() is { Status: not RunStatus.Cancelled };
 
     /// <summary>
     /// Whether the root has ended: it wrote its receipt, or its owner is gone. The owner is read once, so a root directory pruned

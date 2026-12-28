@@ -6284,6 +6284,13 @@ replied `NoHumanNotice` at once, the role decided and finished, and the receipt 
   "No answer." rule of 2026-10-15 above: any automatic reply, however worded, let the role go on with its own pick.
 - **The cost, accepted:** a role that merely forgets its report used to be nudged into writing it and now stops too. The two cannot be told
   apart, and only one of the mistakes is silent.
+- **A tree keeps its open questions** (blind review of this change): an architect that stopped to escalate a child's question used to get
+  that child cancelled by the settle, so the answer had nowhere to go. `TreeSettler.Settle` and the hosts' root watch now stop a waiting
+  child on its question (`InboxMessage.Stop`) and cancel only the rest; a cancelled or crashed `coordinate` still cancels everything.
+- **Known limit:** at reply timeout 0 an architect that ends a turn with a progress message is stopped, and children still working are
+  cancelled (listed in `warnings`). The role text forbids it; how often a real model does it is not measured. MCP `coordinate` has a window.
+- **At timeout 0 the job stops on the next inbox tick, not in the turn's own callback**, so a `jobs say` already accepted is the answer.
+- **An unparsable report that says `needs_input`** is a question too (its whole message), where it used to end `success`.
 - **Reply timeout 0 gets the batch trailer plus `CannotAskTrailer`**, so a role normally stops by itself with structured questions; the
   roles' report text keys on its first sentence.
 - **The reply timeout without a terminal stays 0.** Waiting 1800 s would hang a blocking host that cannot answer until the call returns.
@@ -6334,13 +6341,13 @@ replies with `jobs reply`, or escalates by ending its own turn with the question
 - **Exit 7 is a return, not a status.** `ExitCodes.NeedsInput`. Abandoned stays 6 for `run` in a tree: no receipt is invented for a
   host that died.
 - **Not hosted, on purpose.** A blind role never asks, so it runs in-process as before; `--stream` needs the process in the room, so a
-  tree's `--stream` run stays in-process with the TTY rule's reply timeout (0 without a terminal: the child is told nobody can answer);
+  tree's `--stream` run stays in-process with the TTY rule's reply timeout (0 without a terminal: the child stops on a question at once);
   `--no-live` and a backend with no live protocol are not live, so there is nothing to return early for.
 - **Routing needs a live architect** (review of #124 stage 2, F2). A child returns early with exit 7 only when its tree says the architect
   can answer: `coordinate` sets `CLAUSTRUM_ARCHITECT_LIVE` next to `CLAUSTRUM_PARENT_JOB` (`1` when its prepared run is live and its role has
   a report, `0` otherwise), and `LiveRun.ArchitectLive` reads exactly `1`. The child never infers it from the tree id: a tree id exported by
   hand, `coordinate --no-live` and an architect on a backend without a live protocol route nothing, and the child runs in-process as
-  before with reply timeout 0 (the role is told at once that no human is available), terminal or not, unless `--reply-timeout` says
+  before with reply timeout 0 (since 2026-12-28 it stops on a question at once), terminal or not, unless `--reply-timeout` says
   otherwise. Like the tree id the variable is not forwarded by a member (`EnvAllowList`, also under `env_passthrough: "all"`).
 - **A host watches its tree's root** (F1). `coordinate` records its process in `owner.json` (pid and start time, first thing in
   `CoordinateEngine.RunAsync`, so both doors do it); a host whose environment carries `CLAUSTRUM_PARENT_JOB` reads it at start and checks

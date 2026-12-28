@@ -16,9 +16,9 @@ public sealed class CoordinateSettleEndToEndTests : IDisposable
     public void Dispose() => fixture.Dispose();
 
     // One real `coordinate`, whose fake architect starts two detached children of its tree and cancels the first itself, then ends. The
-    // second is still waiting, so coordinate's settle cancels it and lists it, and only it, in the receipt it returns and the one on disk.
+    // second is still waiting, so coordinate's settle stops it on its question (answerable, not cancelled) and lists it, and only it, in the receipt it returns and the one on disk.
     [Fact]
-    public async Task CoordinateSettleCancelsItsRemainingDetachedChildrenAndListsThemInBothReceiptsAsync()
+    public async Task CoordinateSettleStopsAWaitingChildOnItsQuestionAndListsItInBothReceiptsAsync()
     {
         string bin = Path.Combine(AppContext.BaseDirectory, "claustrum");
         string fakes = Path.GetDirectoryName(fixture.Repo.ScriptPath) ?? "";
@@ -57,7 +57,7 @@ public sealed class CoordinateSettleEndToEndTests : IDisposable
         string cancelledByArchitect = childIds[0];
         string remaining = childIds[1];
         string coordinate = result.GetProperty("job_id").GetString() ?? "";
-        string expected = TreeSettler.WarningFor(remaining);
+        string expected = TreeSettler.StoppedWarningFor(remaining);
 
         string[] returned = [.. result.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString() ?? "")];
         string[] onDisk = [.. fixture.Json(coordinate, "result.json")?.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString() ?? "") ?? []];
@@ -71,7 +71,8 @@ public sealed class CoordinateSettleEndToEndTests : IDisposable
         Assert.Contains(expected, show.Stdout, StringComparison.Ordinal);
 
         await fixture.WaitForResultAsync(remaining, cancelWithin);
-        Assert.Equal("cancelled", fixture.ResultStatus(remaining));
+        Assert.Equal("needs_input", fixture.ResultStatus(remaining));
+        Assert.Equal("hold on", fixture.Json(remaining, "result.json")?.GetProperty("questions")[0].GetProperty("prompt").GetString());
         Assert.Equal("cancelled", fixture.ResultStatus(cancelledByArchitect));
         await fixture.WaitForHostGoneAsync(remaining);
         Assert.True(fixture.Host(remaining)?.Tree == coordinate, "the host recorded the coordinate job as its tree");

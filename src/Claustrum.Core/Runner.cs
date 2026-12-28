@@ -296,7 +296,7 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
             if (sealBreach is not null)
                 status = RunStatus.Failed;
 
-            AskedForInput asked = ReadAsked(status, extracted.Report, role.Blind, live?.UnansweredQuestion);
+            AskedForInput asked = ReadAsked(status, extracted, parsed.FinalMessage, role.Blind, live?.UnansweredQuestion);
             status = asked.Status;
             BranchReceipt branch = worktree is null
                 ? new BranchReceipt(Commit: null, diff, Warnings: [])
@@ -518,11 +518,17 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
 
     // #124 stage 3b: a run that ended well but whose report says `needs_input` is a run that stopped to ask. A blind role never asks (its
     // doubts belong in findings), so its report's status is left alone and the receipt says it was not honoured.
-    private static AskedForInput ReadAsked(RunStatus status, ClaustrumReport? report, bool blind, string? unanswered)
+    private static AskedForInput ReadAsked(RunStatus status, ExtractedReport extracted, string finalMessage, bool blind, string? unanswered)
     {
+        ClaustrumReport? report = extracted.Report;
+
         // A live turn that asked and got no reply ended the job there: its whole text is the question. NOTES.md "A question nobody answers".
         if (status == RunStatus.Success && unanswered is not null)
             return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", unanswered.Trim(), [], AllowFreeForm: true)], [EndedWithoutReport]);
+
+        // A report that stopped to ask but is not valid JSON has no fields to read: the whole message is the question, never a `success`.
+        if (status == RunStatus.Success && !blind && extracted.Status == ReportStatus.Unparsed && NeedsInputStatus().IsMatch(report?.RawText ?? ""))
+            return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", finalMessage.Trim(), [], AllowFreeForm: true)], ["the report says needs_input but is not valid JSON: the whole last message is taken as the question"]);
 
         if (status != RunStatus.Success || report is not { NeedsInput: true })
             return new AskedForInput(status, null, []);
@@ -533,6 +539,9 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         ReportQuestion[] questions = report.Questions;
         return new AskedForInput(RunStatus.NeedsInput, questions, questions.Length == 0 ? ["report says needs_input but carries no readable questions: answer with free text"] : []);
     }
+
+    [GeneratedRegex("\"status\"\\s*:\\s*\"needs_input\"")]
+    private static partial Regex NeedsInputStatus();
 
     private const string EndedWithoutReport =
         "the role ended a turn without its report and nobody replied: its last message is taken as its question; if it asks nothing, answer it to go on and finish with its report";

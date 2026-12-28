@@ -6,7 +6,8 @@
   without an answer), Claustrum used to tell the role "No human is available" and to decide by itself; the receipt then said `success` and
   did not mention the question. The job now stops on the question: `needs_input`, exit 7, the question in `questions[]`. Continue it with
   `claustrum jobs answer` or `job_answer`. Scripts that relied on such a run finishing by itself will see exit 7 instead of 0. A role
-  that forgets its report stops the same way; answer it to go on.
+  that forgets its report stops the same way; answer it to go on. In a `coordinate` tree, a child waiting on a question when the architect
+  ends is no longer cancelled: it stops on its question too, and `jobs answer` reaches it.
 - **The coordinating session is told not to answer for you.** The `/claustrum` skill has it put a role's question to you and show you the
   report's `open_decisions`; the architect answers a child only what the brief, the code or its design already settles. Rerun
   `claustrum sync` (with `--global` if you synced globally) to get the new texts. An architect definition of your own is not touched.
