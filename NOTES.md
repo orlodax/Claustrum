@@ -6290,7 +6290,9 @@ replied `NoHumanNotice` at once, the role decided and finished, and the receipt 
 - **Known limit:** at reply timeout 0 an architect that ends a turn with a progress message is stopped, and children still working are
   cancelled (listed in `warnings`). The role text forbids it; how often a real model does it is not measured. MCP `coordinate` has a window.
 - **At timeout 0 the job stops on the next inbox tick, not in the turn's own callback**, so a `jobs say` already accepted is the answer.
-- **An unparsable report that says `needs_input`** is a question too (its whole message), where it used to end `success`.
+- **An unparsable or cut-off report that says `needs_input`** is a question too (its whole message), where it used to end `success`.
+- **Known limit:** a run with no live session (`--no-live`, a backend without one) whose role asks in prose with no report at all still ends
+  `success` with `report_status` `missing`: nothing there tells a question from a forgotten report.
 - **Reply timeout 0 gets the batch trailer plus `CannotAskTrailer`**, so a role normally stops by itself with structured questions; the
   roles' report text keys on its first sentence.
 - **The reply timeout without a terminal stays 0.** Waiting 1800 s would hang a blocking host that cannot answer until the call returns.

@@ -1,3 +1,4 @@
+using Claustrum.Cli;
 using Claustrum.Core.Model;
 using Claustrum.Delegation;
 
@@ -30,6 +31,17 @@ public sealed class JobAnsweringComposeTests
         Assert.DoesNotContain(DoNotAskAgain, brief, StringComparison.Ordinal);
         Assert.DoesNotContain("decide it yourself", brief, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("open_decisions", brief, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ABlankAnswerIsRefusedInsteadOfCountingAsAnAnswer(string blank)
+    {
+        CliUsageException refused = Assert.Throws<CliUsageException>(() =>
+            JobAnswering.Compose(asked, new Dictionary<string, string> { ["db"] = "sqlite", ["name"] = blank }, text: null));
+
+        Assert.Contains("'name' is empty", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

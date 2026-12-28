@@ -44,6 +44,9 @@ public sealed record FakeClaudeScript
     /// </summary>
     public string? ReportJson { get; init; }
 
+    /// <summary>Leaves the fence of <see cref="ReportJson"/> unclosed, as a reply cut off at its output limit does.</summary>
+    public bool ReportCutOff { get; init; }
+
     /// <summary>When set, the one-shot reply names this `session_id`, so the job has a session `--resume` can continue.</summary>
     public string? SessionId { get; init; }
 
@@ -135,7 +138,7 @@ public static class FakeClaude
     private static string ReplyJson(FakeClaudeScript script)
     {
         string result = script.ReportJson is { } reportJson
-            ? $"done\\n```claustrum-report\\n{Escaped(reportJson)}\\n```"
+            ? $"done\\n```claustrum-report\\n{Escaped(reportJson)}{(script.ReportCutOff ? "" : "\\n```")}"
             : script.Summary is { } summary
                 ? $"done\\n```claustrum-report\\n{{\\\"summary\\\":\\\"{summary}\\\"}}\\n```"
                 : "done";
