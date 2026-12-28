@@ -285,7 +285,7 @@ front doors, one channel:
   `needs_input`, exit 7, the role's words as `questions[0]` (key `q1`, free text). The role is sent nothing, so it cannot go on with its own
   recommendation; its session is kept, and `jobs answer` continues it. With a timeout of 0 the brief also says up front that nobody can
   reply while it runs, so a role normally stops by itself with structured questions. A turn that ends without the report counts as a question:
-  when it asks nothing (a progress message, a forgotten report), answer it to go on. A `needs_input` report that is not valid JSON is
+  when it asks nothing (a progress message, a forgotten report), answer it to go on. A `needs_input` report that is cut off or not valid JSON is
   read the same way: the whole message is the question.
 - **MCP.** `job_status` reports `state: waiting_for_input` and the `question`; the host asks its user with its own
   question tool and answers with `job_say`. `delegate_async` and `coordinate` run live with a 1800 s reply timeout; `delegate`,

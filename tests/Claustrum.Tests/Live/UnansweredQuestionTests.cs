@@ -10,7 +10,7 @@ public sealed class UnansweredQuestionTests
 {
     private const string NotJson = """{"status": "needs_input", "questions": [{"key": "db", "prompt": "sqlite or postgres?" """;
 
-    private const string UnparsedWarning = "not valid JSON: the whole last message is taken as the question";
+    private const string UnparsedWarning = "cut off or not valid JSON: the whole last message is taken as the question";
 
     // One raw event before the closing `result`, which makes a one-shot script end a real turn and then exit without waiting for stdin to close.
     private const string AnyEvent = /*lang=json,strict*/ """{"type":"system","subtype":"init"}""";
@@ -159,8 +159,22 @@ public sealed class UnansweredQuestionTests
         Assert.Single(result.Warnings, warning => warning.Contains(UnparsedWarning, StringComparison.Ordinal));
     }
 
+    // Without a live session nothing else notices: the extractor sees no report at all, and this ended `success` with the question lost.
+    [Fact]
+    public async Task AReportCutOffBeforeItsFenceClosesIsAQuestionInARunWithNoLiveSessionAsync()
+    {
+        using LiveJobHarness job = new(new FakeClaudeScript { ReportJson = NotJson, ReportCutOff = true });
+
+        RunResult result = await LiveJobHarness.FinishedAsync(job.StartAsync(live: false));
+
+        Assert.Equal(ReportStatus.Missing, result.ReportStatus);
+        AssertAsked(result, result.FinalMessage.Trim());
+        Assert.Single(result.Warnings, warning => warning.Contains(UnparsedWarning, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(true, NotJson)]
+    [InlineData(false, """{"status": "done", "delegations": [{"role": "builder", "status": "needs_input" """)]
     [InlineData(false, """{"status": "done", "summary": "needs_input was handled" """)]
     public async Task ABlindRolesUnparsedReportAndOneThatDoesNotSayNeedsInputEndAsTheyDidAsync(bool blind, string report)
     {

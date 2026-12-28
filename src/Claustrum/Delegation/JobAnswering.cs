@@ -214,6 +214,9 @@ internal static class JobAnswering
                 continue;
             }
 
+            if (string.IsNullOrWhiteSpace(answer))
+                throw new CliUsageException($"the answer for '{question.Key}' is empty: leave the key out to keep the question open");
+
             if (!question.AllowFreeForm && question.Options.Length > 0 && !question.Options.Contains(answer, StringComparer.Ordinal))
                 throw new CliUsageException($"answer '{answer}' for '{question.Key}' is not one of its options: {string.Join(", ", question.Options)}");
 

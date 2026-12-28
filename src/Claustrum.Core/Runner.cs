@@ -527,9 +527,16 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
         if (status == RunStatus.Success && unanswered is not null)
             return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", unanswered.Trim(), [], AllowFreeForm: true)], [EndedWithoutReport]);
 
-        // A report that stopped to ask but is not valid JSON has no fields to read: the whole message is the question, never a `success`.
-        if (status == RunStatus.Success && !blind && extracted.Status == ReportStatus.Unparsed && NeedsInputStatus().IsMatch(report?.RawText ?? ""))
-            return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", finalMessage.Trim(), [], AllowFreeForm: true)], ["the report says needs_input but is not valid JSON: the whole last message is taken as the question"]);
+        // A report that stopped to ask but is not valid JSON, or was cut off before its fence closed (Missing), has no fields to read: the
+        // whole message is the question, never a `success`.
+        string unread = extracted.Status switch
+        {
+            ReportStatus.Unparsed => report?.RawText ?? "",
+            ReportStatus.Missing when finalMessage.LastIndexOf(ReportFence, StringComparison.Ordinal) is >= 0 and int at => finalMessage[(at + ReportFence.Length)..],
+            _ => "",
+        };
+        if (status == RunStatus.Success && !blind && NeedsInputStatus().IsMatch(unread))
+            return new AskedForInput(RunStatus.NeedsInput, [new ReportQuestion("q1", finalMessage.Trim(), [], AllowFreeForm: true)], ["the report says needs_input but is cut off or not valid JSON: the whole last message is taken as the question"]);
 
         if (status != RunStatus.Success || report is not { NeedsInput: true })
             return new AskedForInput(status, null, []);
@@ -544,6 +551,8 @@ public sealed partial class Runner(IPlatform platform, BackendRegistry backends,
     // Only the report's own status, the first field of the shape every role copies: an architect's `delegations[]` have one each too.
     [GeneratedRegex("^\\s*\\{\\s*\"status\"\\s*:\\s*\"needs_input\"")]
     private static partial Regex NeedsInputStatus();
+
+    private const string ReportFence = "```claustrum-report";
 
     private const string EndedWithoutReport =
         "the role ended a turn without its report and nobody replied: its last message is taken as its question; if it asks nothing, answer it to go on and finish with its report";
