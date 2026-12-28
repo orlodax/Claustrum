@@ -20,31 +20,20 @@ public sealed class CoordinateSettleEndToEndTests : IDisposable
     [Fact]
     public async Task CoordinateSettleStopsAWaitingChildOnItsQuestionAndListsItInBothReceiptsAsync()
     {
-        string bin = Path.Combine(AppContext.BaseDirectory, "claustrum");
-        string fakes = Path.GetDirectoryName(fixture.Repo.ScriptPath) ?? "";
-        string builder = Path.Combine(fakes, "builder-claude.sh");
-        string architect = Path.Combine(fakes, "architect-claude.sh");
-        string ids = Path.Combine(fakes, "ids.txt");
-        FakeClaude.Write(builder, new FakeClaudeScript { Turns = [FakeClaudeTurn.Ask("hold on")] });
-        FakeClaude.Write(architect, new FakeClaudeScript
-        {
-            Commands =
-            [
-                $"export HOME='{fixture.Repo.Home}' CLAUSTRUM_HOME='{fixture.Repo.Home}' CLAUSTRUM_SKIP_PROBE=1 PATH='{IsolatedRepo.ChildPath()}'",
-                $"A=$('{bin}' run builder --brief a --detach --reply-timeout 600) || exit 3",
-                $"B=$('{bin}' run builder --brief b --detach --reply-timeout 600) || exit 3",
-                $"printf '%s\\n' \"$A\" \"$B\" > '{ids}'",
-                $"'{bin}' jobs cancel \"$A\" > /dev/null 2>&1",
-            ],
-            Summary = "started two children",
-        });
-
-        // The member's environment lacks the tree id (a member never forwards it), so it is the builder, while the architect has it.
-        File.WriteAllText(
-            fixture.Repo.ScriptPath,
-            $"#!/bin/sh\nif [ -n \"$CLAUSTRUM_PARENT_JOB\" ]; then exec '{architect}' \"$@\"; fi\nexec '{builder}' \"$@\"\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(fixture.Repo.ScriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        string ids = Path.Combine(Path.GetDirectoryName(fixture.Repo.ScriptPath) ?? "", "ids.txt");
+        fixture.ScriptMembers(
+            new FakeClaudeScript
+            {
+                Commands =
+                [
+                    "A=$(\"$BIN\" run builder --brief a --detach --reply-timeout 600) || exit 3",
+                    "B=$(\"$BIN\" run builder --brief b --detach --reply-timeout 600) || exit 3",
+                    $"printf '%s\\n' \"$A\" \"$B\" > '{ids}'",
+                    "\"$BIN\" jobs cancel \"$A\" > /dev/null 2>&1",
+                ],
+                Summary = "started two children",
+            },
+            new FakeClaudeScript { Turns = [FakeClaudeTurn.Ask("hold on")] });
         using CancellationTokenSource stop = new();
         Task<string[]> watcher = fixture.WatchForTornFilesAsync(stop.Token, "owner.json", "host.json", "host-request.json");
 

@@ -114,13 +114,14 @@ public sealed class LiveJobHarness : IDisposable
         string? resumeSession = null,
         string[]? deny = null,
         string? modelId = null,
-        string brief = "do it")
+        string brief = "do it",
+        Action<string>? onStreamLine = null)
     {
         ResolvedRole role = new("builder", "system prompt", backendName, modelId ?? model, "high", new PermissionPolicy(PermissionLevel.EditShell, deny ?? []), blind, hasReport);
         RunRequest request = new(
             Role: "builder", Brief: brief, BriefFile: null, Cwd: Cwd, Backend: null, Model: null, Effort: null,
             Permission: null, BudgetUsd: null, Timeout: timeout, ResumeSession: resumeSession, AttachFiles: [], Env: [], Stream: false);
-        RunOptions options = new(DiffByteCapBytes: 200_000, BackendConfig: backend, Live: live, ReplyTimeoutSeconds: replyTimeoutSeconds);
+        RunOptions options = new(DiffByteCapBytes: 200_000, BackendConfig: backend, Live: live, ReplyTimeoutSeconds: replyTimeoutSeconds, OnStreamLine: onStreamLine, StreamRaw: onStreamLine is not null);
         return Task.Run(() => runner.RunAsync(request, role, options, Job, cancel ?? TestContext.Current.CancellationToken), CancellationToken.None);
     }
 
@@ -142,12 +143,17 @@ public sealed class LiveJobHarness : IDisposable
     public string[] Input() => File.Exists(InputLog) ? File.ReadAllLines(InputLog) : [];
 
     /// <summary>Drops a message in inbox/ as `jobs say` writes one (temp file, then rename).</summary>
-    public void Say(string text)
+    public void Say(string text) => Drop(new InboxMessage(DateTimeOffset.UtcNow, text));
+
+    /// <summary>Drops the message a coordinate job that ended leaves a waiting child: stop on your question.</summary>
+    public void RequestStop() => Drop(new InboxMessage(DateTimeOffset.UtcNow, "", Stop: true));
+
+    private void Drop(InboxMessage message)
     {
         Directory.CreateDirectory(InboxDirectory);
         string name = $"{DateTime.UtcNow.Ticks:d19}-{Random.Shared.Next():x8}";
         string temp = Path.Combine(InboxDirectory, $"{name}.tmp");
-        File.WriteAllText(temp, JsonSerializer.Serialize(new InboxMessage(DateTimeOffset.UtcNow, text), ClaustrumJsonContext.Default.InboxMessage));
+        File.WriteAllText(temp, JsonSerializer.Serialize(message, ClaustrumJsonContext.Default.InboxMessage));
         File.Move(temp, Path.Combine(InboxDirectory, $"{name}.json"));
     }
 
